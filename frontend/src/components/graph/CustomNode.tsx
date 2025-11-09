@@ -4,7 +4,7 @@ import StartIcon from "@/assets/start.svg";
 import EndIcon from "@/assets/end.svg";
 import IslandIcon from "@/assets/island.svg";
 import { useMemo, useState } from "react";
-import { Loader2, PencilIcon, SendIcon } from "lucide-react";
+import { GitMerge, Loader2, PencilIcon, SendIcon } from "lucide-react";
 import {
     Tooltip,
     TooltipContent,
@@ -25,14 +25,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Handle, Position } from "@xyflow/react";
 import { Button } from "../ui/button";
 
-type AgentResult = {
-    summary: string;
-    insights: string[];
-    recommended_actions: string[];
-    agent_label: string;
-    workflow: string;
-};
-
 type CustomNodeData = {
     label: string;
     description: string;
@@ -41,8 +33,21 @@ type CustomNodeData = {
     nodeType: string;
     agentId: string;
     onSend?: (agentId: string, prompt: string) => Promise<void> | void;
-    result?: AgentResult;
+    result?: {
+        output: unknown;
+        raw: string;
+        agent_label: string;
+        workflow: string;
+    };
     isLoading?: boolean;
+    inputInstructions?: string;
+    inputExample?: Record<string, unknown>;
+    readOnly?: boolean;
+    isDynamic?: boolean;
+    titleOverride?: string;
+    branchCount?: number;
+    onConvergeBranches?: (agentId: string) => Promise<void> | void;
+    isConvergingBranches?: boolean;
 };
 
 type CustomNodeProps = {
@@ -118,6 +123,12 @@ export default function CustomNode({ data }: CustomNodeProps) {
         onSend,
         result,
         isLoading,
+        inputInstructions,
+        readOnly = false,
+        titleOverride,
+        branchCount = 0,
+        onConvergeBranches,
+        isConvergingBranches = false,
     } = data;
 
     const [hovered, setHovered] = useState(false);
@@ -125,12 +136,26 @@ export default function CustomNode({ data }: CustomNodeProps) {
     const [message, setMessage] = useState("");
 
     const size = 140;
+    const displayLabel = titleOverride ?? label;
+    const formattedOutput = useMemo(() => {
+        if (!result) {
+            return "";
+        }
+        try {
+            return JSON.stringify(result.output, null, 2);
+        } catch (error) {
+            console.warn("Unable to format agent output", error);
+            return String(result.output ?? "");
+        }
+    }, [result]);
 
-    const insights = useMemo(() => result?.insights ?? [], [result?.insights]);
-    const recommendations = useMemo(
-        () => result?.recommended_actions ?? [],
-        [result?.recommended_actions]
-    );
+    const promptExamples: Record<string, string> = {
+        brainstorm: "e.g. \"Explore directions for enterprise compliance teams\"",
+        "market-sizing": "e.g. \"Size this for mid-market universities with 20k students\"",
+        "scenario-planning": "e.g. \"Consider slow LMS adoption and budget cuts\"",
+        "alignment-mapper": "e.g. \"Prioritize retention goals over acquisition\"",
+    };
+    const promptHint = promptExamples[agentId] ?? "Share concerns, constraints, or new ideas in plain language.";
 
     const handleSend = async () => {
         if (!onSend || !agentId || !message.trim()) {
@@ -138,6 +163,13 @@ export default function CustomNode({ data }: CustomNodeProps) {
         }
         await onSend(agentId, message.trim());
         setMessage("");
+    };
+
+    const handleConvergeBranches = () => {
+        if (!onConvergeBranches || !agentId) {
+            return;
+        }
+        onConvergeBranches(agentId);
     };
 
     const handleOpenChange = (value: boolean) => {
@@ -181,7 +213,7 @@ export default function CustomNode({ data }: CustomNodeProps) {
                                     position: "relative",
                                 }}
                             >
-                                {hovered && (
+                                {!readOnly && hovered && (
                                     <div
                                         style={{
                                             position: "absolute",
@@ -207,7 +239,7 @@ export default function CustomNode({ data }: CustomNodeProps) {
                     </TooltipTrigger>
                     <TooltipContent>
                         <div className="flex flex-col gap-y-2 max-w-72">
-                            <div className="text-center text-base font-medium">{label}</div>
+                            <div className="text-center text-base font-medium">{displayLabel}</div>
                             <Separator />
                             <div className="text-xs uppercase tracking-wide text-muted-foreground">
                                 {workflow}
@@ -218,71 +250,95 @@ export default function CustomNode({ data }: CustomNodeProps) {
                     </TooltipContent>
                 </Tooltip>
 
-                <DialogContent className="text-white">
+                <DialogContent className="text-white max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>{label}</DialogTitle>
+                        <DialogTitle>{displayLabel}</DialogTitle>
                         <div className="text-xs uppercase tracking-wide text-muted-foreground">
                             {workflow}
                         </div>
                     </DialogHeader>
                     <DialogDescription>
                         <div className="text-sm mb-4 text-foreground">
-                            Ask this agent for help. Describe the context or request you want it to work on.
+                            {readOnly
+                                ? "Snapshot of this agent's output. Use the parent agent to regenerate or refine it."
+                                : "Share your thoughts in plain language. The agent will translate them into the structured helper to evolve the plan."}
                         </div>
-                        <Textarea
-                            className="w-full"
-                            placeholder="Enter instructions or a question for the agent"
-                            rows={4}
-                            value={message}
-                            onChange={(event) => setMessage(event.target.value)}
-                            disabled={isLoading}
-                        />
+                        {!readOnly && inputInstructions && (
+                            <div className="mb-3 text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                                {inputInstructions}
+                            </div>
+                        )}
+                        {!readOnly && branchCount > 0 && onConvergeBranches && (
+                            <div className="mb-4 space-y-2 rounded-md border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+                                <div className="flex items-center justify-between text-foreground">
+                                    <span className="text-sm font-semibold">Branch explorations ready</span>
+                                    <span className="text-xs">{branchCount}</span>
+                                </div>
+                                <div>
+                                    Merge these explorations to refresh the core {label.toLowerCase()} output.
+                                </div>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    className="flex items-center gap-2"
+                                    onClick={handleConvergeBranches}
+                                    disabled={isConvergingBranches}
+                                >
+                                    {isConvergingBranches ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <GitMerge className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>Converge Branches</span>
+                                </Button>
+                            </div>
+                        )}
+                        {!readOnly && (
+                            <Textarea
+                                className="w-full"
+                                placeholder={promptHint}
+                                rows={4}
+                                value={message}
+                                onChange={(event) => setMessage(event.target.value)}
+                                disabled={isLoading}
+                            />
+                        )}
                         {result ? (
                             <div className="mt-6 space-y-4 text-left">
                                 <div>
-                                    <h4 className="text-sm font-semibold text-foreground">Summary</h4>
-                                    <p className="text-sm text-muted-foreground">{result.summary}</p>
+                                    <h4 className="text-sm font-semibold text-foreground">Structured Output</h4>
+                                    <pre className="text-xs bg-muted text-muted-foreground rounded-md p-3 overflow-auto max-h-64 whitespace-pre-wrap break-words">
+                                        {formattedOutput}
+                                    </pre>
                                 </div>
-                                {insights.length > 0 && (
-                                    <div>
-                                        <h4 className="text-sm font-semibold text-foreground">Insights</h4>
-                                        <ul className="text-sm text-muted-foreground list-disc list-inside space-y-1">
-                                            {insights.map((item, index) => (
-                                                <li key={`${agentId}-insight-${index}`}>{item}</li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
-                                {recommendations.length > 0 && (
-                                    <div>
-                                        <h4 className="text-sm font-semibold text-foreground">Next Actions</h4>
-                                        <ul className="text-sm text-muted-foreground list-disc list-inside space-y-1">
-                                            {recommendations.map((item, index) => (
-                                                <li key={`${agentId}-action-${index}`}>{item}</li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
+                                <div>
+                                    <h4 className="text-xs font-semibold text-muted-foreground uppercase">Raw Model Text</h4>
+                                    <pre className="text-xs bg-muted text-muted-foreground rounded-md p-2 overflow-auto max-h-48 whitespace-pre-wrap break-words opacity-80">
+                                        {result.raw}
+                                    </pre>
+                                </div>
                             </div>
                         ) : (
                             <div className="mt-6 text-xs text-muted-foreground">
-                                Send a prompt to view the agent's response.
+                                Share a prompt to capture this agent's structured response.
                             </div>
                         )}
                     </DialogDescription>
                     <DialogFooter>
-                        <Button
-                            onClick={handleSend}
-                            disabled={isLoading || !message.trim()}
-                            className="flex items-center"
-                        >
-                            {isLoading ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                                <SendIcon size={16} className="mr-2" />
-                            )}
-                            Send To Agent
-                        </Button>
+                        {!readOnly && (
+                            <Button
+                                onClick={handleSend}
+                                disabled={isLoading || !message.trim()}
+                                className="flex items-center"
+                            >
+                                {isLoading ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                    <SendIcon size={16} className="mr-2" />
+                                )}
+                                Send To Agent
+                            </Button>
+                        )}
                         <DialogClose asChild>
                             <Button variant="outline">Close</Button>
                         </DialogClose>
@@ -291,8 +347,13 @@ export default function CustomNode({ data }: CustomNodeProps) {
             </Dialog>
 
             <div className="text-sm font-medium text-center mt-2 text-foreground">
-                {label}
+                {displayLabel}
             </div>
+            {!readOnly && branchCount > 0 && (
+                <div className="text-xs text-amber-300 mt-1 text-center">
+                    {branchCount} branch{branchCount === 1 ? "" : "es"} awaiting convergence
+                </div>
+            )}
 
             <Handle
                 type="source"

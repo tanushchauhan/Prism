@@ -1,0 +1,1109 @@
+import json
+import os
+import re
+import textwrap
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+try:
+    from openai import OpenAI
+except ImportError:  # pragma: no cover - optional dependency for local dev
+    OpenAI = None  # type: ignore
+
+API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1")
+API_KEY = os.getenv("NVIDIA_API_KEY")
+
+SYSTEM_PROMPT = "You are a product strategist. Always respond with valid JSON."
+
+
+class AgentQueryRequest(BaseModel):
+    agent_id: str
+    prompt: str
+    feature: Optional[str] = None
+    parent_output: Optional[Any] = None
+    derived_uncertainties: Optional[List[str]] = None
+    derived_customer_needs: Optional[List[str]] = None
+    derived_business_goals: Optional[List[str]] = None
+    supporting_outputs: Optional[Dict[str, Any]] = None
+
+
+class AgentNodeResponse(BaseModel):
+    id: str
+    label: str
+    description: str
+    workflow: str
+    node_type: str
+    focus: str
+    position: Dict[str, float]
+    input_instructions: str
+    input_example: Dict[str, Any]
+
+
+class AgentEdgeResponse(BaseModel):
+    id: str
+    source: str
+    target: str
+    label: str | None = None
+
+
+class AgentQueryResponse(BaseModel):
+    agent_id: str
+    agent_label: str
+    workflow: str
+    output: Any
+    raw: str
+
+
+class AgentGraphResponse(BaseModel):
+    nodes: List[AgentNodeResponse]
+    edges: List[AgentEdgeResponse]
+
+
+class StrategyPipelineRequest(BaseModel):
+    feature: str
+    n_ideas: Optional[int] = None
+    uncertainties: Optional[List[str]] = None
+    customer_needs: Optional[List[str]] = None
+    business_goals: Optional[List[str]] = None
+
+
+class StrategyPipelineResponse(BaseModel):
+    feature: str
+    agent_results: List[AgentQueryResponse]
+    derived_uncertainties: List[str]
+    derived_customer_needs: List[str]
+    derived_business_goals: List[str]
+
+
+class ConvergeRequest(BaseModel):
+    feature: str
+    agent_outputs: Dict[str, Any]
+
+
+class ConvergeResponse(BaseModel):
+    feature: str
+    summary: AgentQueryResponse
+
+
+class BranchConvergeRequest(BaseModel):
+    agent_id: str
+    feature: str
+    branch_outputs: List[Any]
+    parent_output: Optional[Any] = None
+
+
+AgentPromptBuilder = Callable[[Dict[str, Any]], str]
+
+
+AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
+    "brainstorm": {
+        "node": {
+            "id": "brainstorm",
+            "label": "Idea Brainstormer",
+            "description": "Generate structured product ideas from a brief, mirroring the notebook helper.",
+            "workflow": "Idea Generation",
+            "node_type": "start",
+            "focus": "Transform a short brief into several product ideas with risks and value props.",
+            "position": {"x": -280.0, "y": 0.0},
+            "input_instructions": "Describe the brief or adjustments you want. Mention constraints or how many ideas to explore if relevant.",
+            "input_example": {
+                "brief": "Students struggle to track assignments across many tools.",
+                "n_ideas": 6,
+            },
+        },
+        "fallback": [
+            {
+                "name": "Adaptive Agenda",
+                "one_liner": "AI assistant that unifies LMS, email, and chat deadlines into one prioritized view.",
+                "target_users": ["Full-time undergrads", "Busy student leaders"],
+                "key_value": "Automatically syncs academic tasks and recommends daily focus blocks.",
+                "key_risks": ["University integration hurdles", "Over-reliance on AI prioritization"],
+            },
+            {
+                "name": "Group Pulse Tracker",
+                "one_liner": "Shared workspace that tracks group projects, nudging teammates on blockers before deadlines slip.",
+                "target_users": ["Project-heavy courses", "Student club officers"],
+                "key_value": "Combines chat, tasks, and version history so everyone sees the same status updates.",
+                "key_risks": ["Adoption friction from incumbent tools", "Notification fatigue"],
+            },
+            {
+                "name": "AutoSync Study Coach",
+                "one_liner": "Personalized study coach that plans weekly focus blocks and adapts when schedule conflicts appear.",
+                "target_users": ["Students balancing work and school", "Neurodivergent learners"],
+                "key_value": "Surfaces prioritized task lists, time estimates, and nudges when commitments slip.",
+                "key_risks": ["Requires reliable calendar access", "Potential over-dependence on suggestions"],
+            },
+        ],
+    },
+    "market-sizing": {
+        "node": {
+            "id": "market-sizing",
+            "label": "Market Sizing Estimator",
+            "description": "Run TAM / SAM / SOM estimates from lightweight assumptions.",
+            "workflow": "Market Analysis",
+            "node_type": "undiscovered",
+            "focus": "Quantify opportunity using explicit assumptions and dollar estimates.",
+            "position": {"x": 0.0, "y": 160.0},
+            "input_instructions": "Share the product context and any new assumptions you want considered in plain language.",
+            "input_example": {
+                "context": "Product: AI-powered student planner app for US college students. Revenue model: $5/month subscription.",
+            },
+        },
+        "fallback": {
+            "assumptions": [
+                "18M U.S. undergrads, 70% smartphone adoption for productivity apps",
+                "$60 annual ARPU from $5/month subscription with 20% conversion",
+            ],
+            "numbers": {
+                "tam": {
+                    "value": 720000000.0,
+                    "explanation": "All undergrads paying $40 average annualized revenue across markets.",
+                },
+                "sam": {
+                    "value": 315000000.0,
+                    "explanation": "Focus on 4-year college students with productivity app affinity.",
+                },
+                "som": {
+                    "value": 63000000.0,
+                    "explanation": "Assumes 20% capture of SAM over 3 years with freemium upgrades.",
+                },
+            },
+        },
+    },
+    "scenario-planning": {
+        "node": {
+            "id": "scenario-planning",
+            "label": "Scenario Planner",
+            "description": "Explore best, base, and worst-case futures around core uncertainties.",
+            "workflow": "Strategic Foresight",
+            "node_type": "conquered",
+            "focus": "Map product implications under varying market and execution conditions.",
+            "position": {"x": 280.0, "y": 0.0},
+            "input_instructions": "List the product description plus uncertainties or what-ifs you want the scenarios to explore.",
+            "input_example": {
+                "product_desc": "AI copilot for student productivity that tracks tasks, deadlines, and study plans.",
+                "uncertainties": [
+                    "How quickly universities allow third-party integrations",
+                    "Student willingness to pay",
+                ],
+            },
+        },
+        "fallback": {
+            "best_case": {
+                "name": "Preferred campus copilot",
+                "description": "Universities fast-track integrations and students embrace paid productivity support.",
+                "key_drivers": ["Broad LMS partnerships", "Positive student word-of-mouth"],
+                "product_implications": [
+                    "Invest in integration automation",
+                    "Launch premium planning analytics",
+                ],
+                "metrics_outlook": "Activation and retention climb >35%, subscription uptake doubles year over year.",
+            },
+            "base_case": {
+                "name": "Steady adoption",
+                "description": "Integrations grow steadily with moderate student conversion to paid tiers.",
+                "key_drivers": ["Selective campus pilots", "Strong onboarding"],
+                "product_implications": [
+                    "Prioritize top LMS integrations",
+                    "Optimize trial-to-paid journey",
+                ],
+                "metrics_outlook": "Activation 20%, retention 15% above baseline, revenue tracks plan.",
+            },
+            "worst_case": {
+                "name": "Fragmented landscape",
+                "description": "Integrations stall and incumbents ship similar planners that erode differentiation.",
+                "key_drivers": ["Vendor lock-in", "Price wars"],
+                "product_implications": [
+                    "Expand focus to cross-platform overlays",
+                    "Differentiate with tutoring partnerships",
+                ],
+                "metrics_outlook": "Activation flat, retention dips, subscription revenue underperforms by 40%.",
+            },
+        },
+    },
+    "alignment-mapper": {
+        "node": {
+            "id": "alignment-mapper",
+            "label": "Needs & Goals Mapper",
+            "description": "Score product ideas by how well they align with customer needs and business goals.",
+            "workflow": "Prioritization",
+            "node_type": "end",
+            "focus": "Connect validated ideas to the needs and KPIs they advance.",
+            "position": {"x": 0.0, "y": 320.0},
+            "input_instructions": (
+                "Tell the agent which customer needs or business goals to emphasize, and which ideas to compare."
+            ),
+            "input_example": {
+                "customer_needs": [
+                    "I don’t want to miss deadlines.",
+                    "I want all my tasks in one place.",
+                ],
+                "business_goals": [
+                    "Increase weekly active users.",
+                    "Grow paid subscriptions.",
+                ],
+                "ideas": [
+                    {"id": "F1", "title": "Smart daily priority list"},
+                    {"id": "F2", "title": "Calendar sync with LMS deadlines"},
+                ],
+            },
+        },
+        "fallback": [
+            {
+                "id": "F1",
+                "title": "Smart daily priority list",
+                "supports_needs": [
+                    "I need help prioritizing what to do today.",
+                    "I don’t want to miss deadlines.",
+                ],
+                "supports_goals": ["Increase weekly active users."],
+                "alignment_score": "High",
+                "comments": "Directly reduces deadline anxiety and increases stickiness through daily utility.",
+            },
+            {
+                "id": "F2",
+                "title": "Calendar sync with LMS deadlines",
+                "supports_needs": [
+                    "I want all my tasks in one place.",
+                    "I don’t want to miss deadlines.",
+                ],
+                "supports_goals": [
+                    "Increase weekly active users.",
+                    "Reduce churn in first 30 days.",
+                ],
+                "alignment_score": "High",
+                "comments": "Syncing official dates into the planner removes manual work and increases early retention.",
+            },
+            {
+                "id": "F3",
+                "title": "Social study groups feature",
+                "supports_needs": ["I need help prioritizing what to do today."],
+                "supports_goals": ["Grow paid subscriptions."],
+                "alignment_score": "Medium",
+                "comments": "Creates network effects but requires moderation and may not impact activation immediately.",
+            },
+        ],
+    },
+    "convergence-hub": {
+        "node": {
+            "id": "convergence-hub",
+            "label": "Convergence Synthesizer",
+            "description": "Blend insights from every strategy agent into a decisive product brief.",
+            "workflow": "Alignment",
+            "node_type": "end",
+            "focus": "Summarize the feature direction, key rationale, and next bets to pursue.",
+            "position": {"x": 0.0, "y": 500.0},
+            "input_instructions": (
+                "Provide JSON with keys 'feature' (string) and 'agent_outputs' (object) containing"
+                " the structured responses from other agents keyed by their IDs."
+            ),
+            "input_example": {
+                "feature": "Students struggle to track commitments across tools.",
+                "agent_outputs": {
+                    "brainstorm": [
+                        {"name": "Unified Planner", "one_liner": "Consolidates tasks."}
+                    ],
+                    "market-sizing": {
+                        "assumptions": ["10M target users", "$60 ARPU"],
+                        "numbers": {
+                            "tam": {"value": 600000000, "explanation": "All targets"},
+                            "sam": {"value": 280000000, "explanation": "Primary focus"},
+                            "som": {"value": 56000000, "explanation": "10% capture"},
+                        },
+                    },
+                    "scenario-planning": {
+                        "best_case": {"name": "Campus staple"},
+                        "base_case": {"name": "Steady growth"},
+                        "worst_case": {"name": "Crowded market"},
+                    },
+                    "alignment-mapper": [
+                        {
+                            "id": "F1",
+                            "title": "Smart daily priority list",
+                            "alignment_score": "High",
+                            "comments": "Reduces deadline risk.",
+                        }
+                    ],
+                },
+            },
+        },
+        "fallback": {
+            "final_feature": "Unified student commitment navigator",
+            "summary": "Consolidates campus tasks, deadlines, and collaboration cues into a single AI-prioritized flow.",
+            "recommended_actions": [
+                "Prototype cross-tool ingestion with calendar and LMS integrations",
+                "Validate pricing and premium unlocks with early adopters",
+                "Design onboarding that highlights daily planning value",
+            ],
+            "risks": [
+                "Integration timelines slipping due to vendor approvals",
+                "Overwhelming students with complex automation without adequate guardrails",
+            ],
+            "outstanding_questions": [
+                "Which campuses have the most urgent unmet needs?",
+                "How to differentiate from incumbent productivity suites?",
+            ],
+            "next_steps": [
+                "Secure two pilot universities for integration partnerships",
+                "Run willingness-to-pay survey with target segments",
+            ],
+            "alignment_insights": "Focus on daily prioritization and official deadline sync to drive activation and retention.",
+        },
+    },
+}
+
+
+AGENT_EDGES: List[AgentEdgeResponse] = [
+    AgentEdgeResponse(id="edge-1", source="brainstorm", target="market-sizing", label="size it"),
+    AgentEdgeResponse(id="edge-2", source="market-sizing", target="scenario-planning", label="stress scenarios"),
+    AgentEdgeResponse(id="edge-3", source="scenario-planning", target="alignment-mapper", label="prioritize"),
+    AgentEdgeResponse(id="edge-4", source="alignment-mapper", target="convergence-hub", label="synthesize"),
+]
+
+
+def _extract_json(raw_text: str) -> Any | None:
+    if not raw_text:
+        return None
+
+    candidate = raw_text
+    if "```" in raw_text:
+        match = re.search(r"```(?:json)?\s*([\s\S]+?)\s*```", raw_text)
+        if match:
+            candidate = match.group(1)
+
+    try:
+        return json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+
+
+def _invoke_model(prompt_text: str) -> Tuple[str, Any | None]:
+    if API_KEY and OpenAI is not None:
+        client = OpenAI(api_key=API_KEY, base_url=API_BASE_URL)
+        response = client.chat.completions.create(
+            model="nvidia/llama-3.1-nemotron-ultra-253b-v1",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt_text},
+            ],
+            temperature=0.6,
+            top_p=0.95,
+            max_tokens=4096,
+        )
+        message = response.choices[0].message
+        raw = getattr(message, "reasoning_content", None) or message.content  # type: ignore[attr-defined]
+        if raw:
+            parsed = _extract_json(raw)
+            if parsed is not None:
+                return raw, parsed
+        return raw or "", None
+    return "", None
+
+
+def _split_freeform_items(text: str) -> List[str]:
+    if not text:
+        return []
+    parts = re.split(r'(?:\n|\r|•|;|\?|!|\.|-\s+|\d+\.|"|,)', text)
+    cleaned = [part.strip() for part in parts if part and part.strip()]
+    return [item for item in cleaned if len(item) > 1]
+
+
+def _infer_count_from_text(text: str, default: int = 6) -> int:
+    match = re.search(r"(\d+)(?:\s+|-)ideas?", text, re.IGNORECASE)
+    if not match:
+        match = re.search(r"ideas?\s*(?:for|of)?\s*(\d+)", text, re.IGNORECASE)
+    if match:
+        try:
+            value = int(match.group(1))
+            return max(1, min(value, 12))
+        except ValueError:  # pragma: no cover - defensive
+            return default
+    return default
+
+
+def _choose_ideas_from_support(support: Any) -> List[Dict[str, Any]]:
+    if isinstance(support, list):
+        return _safe_list_of_dicts(support)
+    return []
+
+
+def _build_freeform_payload(agent_id: str, request: AgentQueryRequest, freeform: str) -> Dict[str, Any]:
+    feature = (request.feature or "").strip()
+    parent_output = request.parent_output
+    supporting = request.supporting_outputs or {}
+    supporting_ideas = _choose_ideas_from_support(parent_output)
+    if not supporting_ideas and isinstance(supporting.get("brainstorm"), list):
+        supporting_ideas = _safe_list_of_dicts(supporting["brainstorm"])
+
+    if agent_id == "brainstorm":
+        n_ideas = _infer_count_from_text(freeform)
+        brief_sections = []
+        if feature:
+            brief_sections.append(feature)
+        if freeform:
+            if feature and freeform not in feature:
+                brief_sections.append(f"Additional guidance: {freeform}")
+            elif not feature:
+                brief_sections.append(freeform)
+        brief = "\n\n".join(section.strip() for section in brief_sections if section.strip())
+        if not brief:
+            brief = freeform or feature or "Refine the concept we previously discussed."
+        return {"brief": brief, "n_ideas": n_ideas}
+
+    if agent_id == "market-sizing":
+        idea = _choose_primary_idea(supporting_ideas)
+        context = _format_market_context(feature or "New product opportunity", idea)
+        additions: List[str] = []
+        if freeform:
+            additions.append("Product manager guidance:\n" + freeform)
+        if request.parent_output and isinstance(request.parent_output, dict):
+            additions.append("Latest sizing baseline:\n" + json.dumps(request.parent_output, indent=2))
+        if additions:
+            context = f"{context}\n\n" + "\n\n".join(additions)
+        return {"context": context}
+
+    if agent_id == "scenario-planning":
+        idea = _choose_primary_idea(supporting_ideas)
+        product_desc = feature or idea.get("one_liner") or idea.get("name") or "Product concept"
+        uncertainties = request.derived_uncertainties or []
+        uncertainties = list(uncertainties)
+        for item in _split_freeform_items(freeform):
+            uncertainties.append(item)
+        if not uncertainties:
+            uncertainties = _default_uncertainties(feature or product_desc, idea)
+        uncertainties = _unique_preserve_order([str(item) for item in uncertainties])[:6]
+        return {"product_desc": product_desc, "uncertainties": uncertainties}
+
+    if agent_id == "alignment-mapper":
+        needs = request.derived_customer_needs or []
+        goals = request.derived_business_goals or []
+        needs = _unique_preserve_order(list(needs) + _split_freeform_items(freeform))[:6]
+        goals = _unique_preserve_order(list(goals))[:6]
+        ideas: List[Dict[str, str]] = []
+        if supporting_ideas:
+            for index, idea in enumerate(supporting_ideas[:4], start=1):
+                title = str(idea.get("name") or idea.get("title") or f"Concept {index}")
+                ideas.append({"id": f"F{index}", "title": title})
+        if not ideas and isinstance(request.parent_output, list):
+            for index, item in enumerate(_safe_list_of_dicts(request.parent_output)[:4], start=1):
+                ideas.append({"id": f"F{index}", "title": str(item.get("title") or f"Concept {index}")})
+        if not ideas:
+            ideas = [
+                {"id": "F1", "title": "Smart daily priority list"},
+                {"id": "F2", "title": "Calendar sync with LMS deadlines"},
+            ]
+        if not needs:
+            needs = _derive_customer_needs(feature or freeform or "Clarify user pains and desired outcomes.")
+        if not goals:
+            goals = _derive_business_goals(feature or freeform or "Drive adoption and retention.")
+        return {
+            "customer_needs": needs,
+            "business_goals": goals,
+            "ideas": ideas,
+        }
+
+    instructions = AGENT_DEFINITIONS[agent_id]["node"]["input_instructions"]
+    raise HTTPException(status_code=400, detail=f"Unable to interpret prompt for {agent_id}. {instructions}")
+
+
+def _parse_request_payload(agent_id: str, request: AgentQueryRequest) -> Dict[str, Any]:
+    payload = request.prompt
+    try:
+        parsed = json.loads(payload)
+    except json.JSONDecodeError:
+        parsed = None
+
+    if isinstance(parsed, dict):
+        return parsed
+
+    freeform = payload.strip()
+    if not freeform:
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    return _build_freeform_payload(agent_id, request, freeform)
+
+
+def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
+    def _snippet(value: Any, limit: int = 160) -> str:
+        text: str
+        if isinstance(value, str):
+            text = value.strip()
+        else:
+            try:
+                text = json.dumps(value, ensure_ascii=False)
+            except (TypeError, ValueError):  # pragma: no cover - defensive
+                text = str(value)
+        if len(text) > limit:
+            return text[: limit - 1].rstrip() + "…"
+        return text
+
+    highlights: List[str] = []
+    recommendations: List[str] = []
+    cautions: List[str] = []
+
+    for item in branch_outputs:
+        snippet = _snippet(item)
+        if not snippet:
+            continue
+        if len(highlights) < 4:
+            highlights.append(snippet)
+        elif len(recommendations) < 4:
+            recommendations.append(snippet)
+        else:
+            cautions.append(snippet)
+
+    if not highlights:
+        highlights.append("Capture concrete takeaways from future branch explorations.")
+    if not recommendations:
+        recommendations.append("Select the most compelling highlight and turn it into a pilot experiment.")
+    if not cautions:
+        cautions.append("Gather more evidence to de-risk the remaining unknowns.")
+
+    summary = (
+        f"Synthesized {len(branch_outputs)} branch exploration{'s' if len(branch_outputs) != 1 else ''}."
+        if branch_outputs
+        else "No branch outputs were available to summarize."
+    )
+
+    return {
+        "summary": summary,
+        "highlights": highlights[:4],
+        "recommendations": recommendations[:4],
+        "keep_in_mind": cautions[:4],
+    }
+
+
+def _branch_convergence_prompt(
+    agent_id: str, feature: str, branch_outputs: List[Any], parent_output: Optional[Any]
+) -> str:
+    node_meta = AGENT_DEFINITIONS[agent_id]["node"]
+    serialized_children = json.dumps(branch_outputs, indent=2, ensure_ascii=False)
+    parent_context = (
+        json.dumps(parent_output, indent=2, ensure_ascii=False) if parent_output is not None else "null"
+    )
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist helping to converge exploratory branches for the {node_meta['label']} agent.
+
+        Feature brief:
+        {feature}
+
+        Baseline output from the primary agent:
+        {parent_context}
+
+        Branch explorations generated with product manager guidance:
+        {serialized_children}
+
+        Produce a VALID JSON object with keys:
+          - summary: paragraph weaving the best ideas together
+          - highlights: array of the strongest insights or decisions to keep
+          - recommendations: array of concrete next actions to pursue
+          - keep_in_mind: array of cautions, tradeoffs, or open questions
+
+        Stay faithful to the provided data and avoid introducing new assumptions.
+        """
+    ).strip()
+
+
+def _execute_branch_convergence(request: BranchConvergeRequest) -> AgentQueryResponse:
+    agent_id = request.agent_id
+    if agent_id not in AGENT_DEFINITIONS:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    feature = request.feature.strip()
+    if not feature:
+        raise HTTPException(status_code=400, detail="Field 'feature' cannot be empty.")
+
+    branch_outputs = request.branch_outputs or []
+    if not isinstance(branch_outputs, list) or not branch_outputs:
+        raise HTTPException(
+            status_code=400, detail="Field 'branch_outputs' must include at least one exploration to converge."
+        )
+
+    prompt_text = _branch_convergence_prompt(agent_id, feature, branch_outputs, request.parent_output)
+    raw_response, parsed = _invoke_model(prompt_text)
+
+    if parsed is None:
+        parsed = _fallback_branch_summary(branch_outputs)
+        if not raw_response:
+            raw_response = json.dumps(parsed, indent=2)
+
+    node_meta = AGENT_DEFINITIONS[agent_id]["node"]
+
+    return AgentQueryResponse(
+        agent_id=agent_id,
+        agent_label=f"{node_meta['label']} Branch Summary",
+        workflow=node_meta["workflow"],
+        output=parsed,
+        raw=raw_response,
+    )
+
+
+def _brainstorm_prompt(data: Dict[str, Any]) -> str:
+    if "brief" not in data:
+        raise HTTPException(status_code=400, detail="Field 'brief' is required for brainstorming.")
+
+    brief = str(data["brief"]).strip()
+    if not brief:
+        raise HTTPException(status_code=400, detail="Field 'brief' cannot be empty.")
+
+    n_ideas = data.get("n_ideas", 6)
+    try:
+        n_value = max(1, int(n_ideas))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Field 'n_ideas' must be an integer.")
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist.
+
+        Given the brief:
+        {brief}
+
+        1) Brainstorm {n_value} distinct product ideas.
+        2) For each idea, respond as a JSON object with:
+           - name
+           - one_liner
+           - target_users (array of short strings)
+           - key_value (1–2 sentences)
+           - key_risks (array of short bullets)
+
+        Return VALID JSON ONLY as an array of ideas.
+        """
+    ).strip()
+
+
+def _market_prompt(data: Dict[str, Any]) -> str:
+    if "context" not in data:
+        raise HTTPException(status_code=400, detail="Field 'context' is required for market sizing.")
+
+    context = str(data["context"]).strip()
+    if not context:
+        raise HTTPException(status_code=400, detail="Field 'context' cannot be empty.")
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist doing rough market sizing.
+
+        Context:
+        {context}
+
+        1) Make simple, explicit assumptions (as few as possible).
+        2) Estimate:
+           - TAM (Total Addressable Market)
+           - SAM (Serviceable Available Market)
+           - SOM (Serviceable Obtainable Market)
+        3) Return a single JSON object with keys:
+           - assumptions: array of strings
+           - numbers: object with keys tam, sam, som, each having:
+               - value (number, in dollars per year)
+               - explanation (1–2 sentences)
+
+        Be conservative and transparent. Respond with VALID JSON ONLY.
+        """
+    ).strip()
+
+
+def _scenario_prompt(data: Dict[str, Any]) -> str:
+    if "product_desc" not in data or "uncertainties" not in data:
+        raise HTTPException(
+            status_code=400,
+            detail="Fields 'product_desc' and 'uncertainties' are required for scenario planning.",
+        )
+
+    product_desc = str(data["product_desc"]).strip()
+    if not product_desc:
+        raise HTTPException(status_code=400, detail="Field 'product_desc' cannot be empty.")
+
+    uncertainties = data["uncertainties"]
+    if not isinstance(uncertainties, list) or not uncertainties:
+        raise HTTPException(status_code=400, detail="Field 'uncertainties' must be a non-empty array of strings.")
+
+    lines = [f"- {str(item)}" for item in uncertainties if str(item).strip()]
+    if not lines:
+        raise HTTPException(status_code=400, detail="Field 'uncertainties' must contain descriptive strings.")
+
+    joined_uncertainties = "\n".join(lines)
+
+    return textwrap.dedent(
+        f"""
+        You are helping a product team with scenario planning.
+
+        Product:
+        {product_desc}
+
+        Key uncertainties:
+        {joined_uncertainties}
+
+        Generate three scenarios:
+          - best_case
+          - base_case
+          - worst_case
+
+        Return a JSON object with keys best_case, base_case, worst_case.
+        Each scenario should have:
+          - name
+          - description (2–3 sentences)
+          - key_drivers (array of strings)
+          - product_implications (array of bullets about what to build / avoid)
+          - metrics_outlook (short description of expected impact on key metrics like activation, retention, revenue)
+
+        Respond with VALID JSON ONLY.
+        """
+    ).strip()
+
+
+def _alignment_prompt(data: Dict[str, Any]) -> str:
+    required_keys = {"customer_needs", "business_goals", "ideas"}
+    if not required_keys.issubset(data):
+        missing = ", ".join(sorted(required_keys - data.keys()))
+        raise HTTPException(status_code=400, detail=f"Missing required fields: {missing}.")
+
+    customer_needs = data["customer_needs"]
+    business_goals = data["business_goals"]
+    ideas = data["ideas"]
+
+    if not isinstance(customer_needs, list) or not all(isinstance(item, str) for item in customer_needs):
+        raise HTTPException(status_code=400, detail="'customer_needs' must be an array of strings.")
+    if not isinstance(business_goals, list) or not all(isinstance(item, str) for item in business_goals):
+        raise HTTPException(status_code=400, detail="'business_goals' must be an array of strings.")
+    if not isinstance(ideas, list) or not all(isinstance(item, dict) for item in ideas):
+        raise HTTPException(status_code=400, detail="'ideas' must be an array of objects with 'id' and 'title'.")
+
+    needs_block = "\n        - ".join(customer_needs)
+    goals_block = "\n        - ".join(business_goals)
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist.
+
+        Customer needs:
+        - {needs_block}
+
+        Business goals:
+        - {goals_block}
+
+        Product ideas (JSON array with id and title):
+        {json.dumps(ideas, indent=2)}
+
+        For each idea, output:
+        - id
+        - title
+        - supports_needs: array of the customer needs it best supports (exact copies from the list)
+        - supports_goals: array of the business goals it best supports (exact copies)
+        - alignment_score: one of "High", "Medium", "Low", "None"
+        - comments: 1–2 sentence explanation
+
+        Respond with VALID JSON ONLY as an array.
+        """
+    ).strip()
+
+
+def _convergence_prompt(data: Dict[str, Any]) -> str:
+    if "feature" not in data or "agent_outputs" not in data:
+        raise HTTPException(status_code=400, detail="Fields 'feature' and 'agent_outputs' are required to converge insights.")
+
+    agent_outputs = data["agent_outputs"]
+    if not isinstance(agent_outputs, dict):
+        raise HTTPException(status_code=400, detail="Field 'agent_outputs' must be an object keyed by agent id.")
+
+    serialized_outputs = json.dumps(agent_outputs, indent=2)
+    feature = str(data["feature"]).strip()
+    if not feature:
+        raise HTTPException(status_code=400, detail="Field 'feature' cannot be empty.")
+
+    return textwrap.dedent(
+        f"""
+        You are a lead product strategist synthesizing multi-agent research.
+
+        Feature brief:
+        {feature}
+
+        Agent outputs (JSON):
+        {serialized_outputs}
+
+        Produce a single JSON object with keys:
+          - final_feature: short, compelling title for the product direction
+          - summary: 2-3 sentence narrative threading the insights together
+          - recommended_actions: array of concrete next steps for the product team
+          - risks: array describing the largest remaining risks or concerns
+          - outstanding_questions: array of questions to validate with stakeholders or users
+          - next_steps: array outlining immediate actions for the next sprint or workshop
+          - alignment_insights: sentence connecting decisions back to needs/goals
+
+        Respond with VALID JSON ONLY.
+        """
+    ).strip()
+
+
+PROMPT_BUILDERS: Dict[str, AgentPromptBuilder] = {
+    "brainstorm": _brainstorm_prompt,
+    "market-sizing": _market_prompt,
+    "scenario-planning": _scenario_prompt,
+    "alignment-mapper": _alignment_prompt,
+    "convergence-hub": _convergence_prompt,
+}
+
+
+def _normalize_output(agent_id: str, parsed: Any) -> Any:
+    if parsed is None:
+        return AGENT_DEFINITIONS[agent_id]["fallback"]
+    return parsed
+
+
+def _execute_agent(agent_id: str, payload_data: Dict[str, Any]) -> AgentQueryResponse:
+    builder = PROMPT_BUILDERS.get(agent_id)
+    if not builder:
+        raise HTTPException(status_code=500, detail="Agent prompt builder missing")
+
+    prompt_text = builder(payload_data)
+
+    raw_response, parsed = _invoke_model(prompt_text)
+    normalized_output = _normalize_output(agent_id, parsed)
+
+    if parsed is None and isinstance(normalized_output, (dict, list)):
+        raw_response = raw_response or json.dumps(normalized_output)
+
+    node_meta = AGENT_DEFINITIONS[agent_id]["node"]
+
+    return AgentQueryResponse(
+        agent_id=agent_id,
+        agent_label=node_meta["label"],
+        workflow=node_meta["workflow"],
+        output=normalized_output,
+        raw=raw_response,
+    )
+
+
+def _safe_list_of_dicts(candidate: Any) -> List[Dict[str, Any]]:
+    if isinstance(candidate, list):
+        return [item for item in candidate if isinstance(item, dict)]
+    return []
+
+
+def _choose_primary_idea(ideas: List[Dict[str, Any]]) -> Dict[str, Any]:
+    if ideas:
+        return ideas[0]
+    fallback = AGENT_DEFINITIONS["brainstorm"]["fallback"][0]
+    return fallback
+
+
+def _format_market_context(feature: str, idea: Dict[str, Any]) -> str:
+    target_users = idea.get("target_users") or []
+    if isinstance(target_users, list):
+        target_str = ", ".join(str(user) for user in target_users if str(user).strip())
+    else:
+        target_str = str(target_users)
+
+    key_value = idea.get("key_value") or ""
+    one_liner = idea.get("one_liner") or ""
+    name = idea.get("name") or "Concept"
+
+    lines = [
+        f"Product: {name} — {one_liner}",
+        f"Value proposition: {key_value}",
+    ]
+    if target_str:
+        lines.append(f"Target users: {target_str}")
+    lines.append(f"Feature prompt: {feature}")
+    return "\n".join(lines)
+
+
+def _default_uncertainties(feature: str, idea: Dict[str, Any]) -> List[str]:
+    name = idea.get("name", "the concept")
+    return [
+        f"Will the primary users of {name} adopt it quickly enough to matter?",
+        "How smoothly can we integrate with incumbent tools or data sources?",
+        f"Can we defend {name} against well-funded competitors responding to this problem?",
+        f"What is the most convincing proof that {feature.strip()} is solved?",
+    ]
+
+
+def _derive_customer_needs(feature: str) -> List[str]:
+    parts = re.split(r"[\.;\n]+", feature)
+    cleaned = [part.strip() for part in parts if part.strip()]
+    if not cleaned:
+        return ["Clarify user pains and desired outcomes."]
+    needs: List[str] = []
+    for part in cleaned:
+        sentence = part
+        if not sentence.endswith("."):
+            sentence = f"{sentence}."
+        needs.append(sentence)
+    return _unique_preserve_order(needs)[:5]
+
+
+def _derive_business_goals(feature: str) -> List[str]:
+    goals = [
+        "Increase activation and weekly engagement for the target segment.",
+        "Demonstrate measurable retention lift within the first month of usage.",
+        "Validate a monetization path that fits the audience's willingness to pay.",
+    ]
+    if "revenue" in feature.lower():
+        goals.append("Unlock incremental revenue streams tied to the new capability.")
+    if "integration" in feature.lower():
+        goals.append("Secure strategic integrations that remove onboarding friction.")
+    return _unique_preserve_order(goals)[:5]
+
+
+def _unique_preserve_order(values: List[str]) -> List[str]:
+    seen: set[str] = set()
+    unique: List[str] = []
+    for value in values:
+        normalized = value.strip()
+        if not normalized:
+            continue
+        lowered = normalized.lower()
+        if lowered not in seen:
+            seen.add(lowered)
+            unique.append(normalized)
+    return unique
+
+
+def _run_strategy_pipeline(payload: StrategyPipelineRequest) -> Tuple[
+    List[AgentQueryResponse],
+    List[str],
+    List[str],
+    List[str],
+]:
+    feature = payload.feature.strip()
+    if not feature:
+        raise HTTPException(status_code=400, detail="Field 'feature' cannot be empty.")
+
+    n_ideas = payload.n_ideas or 6
+    if n_ideas <= 0:
+        n_ideas = 6
+
+    brainstorm_response = _execute_agent("brainstorm", {"brief": feature, "n_ideas": n_ideas})
+    brainstorm_ideas = _safe_list_of_dicts(brainstorm_response.output)
+    primary_idea = _choose_primary_idea(brainstorm_ideas)
+
+    derived_uncertainties = payload.uncertainties or _default_uncertainties(feature, primary_idea)
+    derived_uncertainties = _unique_preserve_order([str(item) for item in derived_uncertainties])[:6]
+    if not derived_uncertainties:
+        derived_uncertainties = _default_uncertainties(feature, primary_idea)
+
+    market_context = _format_market_context(feature, primary_idea)
+    market_response = _execute_agent("market-sizing", {"context": market_context})
+
+    scenario_payload = {
+        "product_desc": f"{primary_idea.get('name', 'Concept')} — {primary_idea.get('one_liner', '')}",
+        "uncertainties": derived_uncertainties,
+    }
+    scenario_response = _execute_agent("scenario-planning", scenario_payload)
+
+    derived_customer_needs = payload.customer_needs or _derive_customer_needs(feature)
+    derived_customer_needs = _unique_preserve_order([str(item) for item in derived_customer_needs])[:6]
+    if not derived_customer_needs:
+        derived_customer_needs = _derive_customer_needs(feature)
+
+    derived_business_goals = payload.business_goals or _derive_business_goals(feature)
+    derived_business_goals = _unique_preserve_order([str(item) for item in derived_business_goals])[:6]
+    if not derived_business_goals:
+        derived_business_goals = _derive_business_goals(feature)
+
+    alignment_ideas: List[Dict[str, str]] = []
+    for index, idea in enumerate(brainstorm_ideas[:3], start=1):
+        title = str(idea.get("name") or f"Concept {index}")
+        alignment_ideas.append({"id": f"F{index}", "title": title})
+    if not alignment_ideas:
+        alignment_ideas = [
+            {"id": "F1", "title": "Smart daily priority list"},
+            {"id": "F2", "title": "Calendar sync with LMS deadlines"},
+        ]
+
+    alignment_payload = {
+        "customer_needs": derived_customer_needs,
+        "business_goals": derived_business_goals,
+        "ideas": alignment_ideas,
+    }
+    alignment_response = _execute_agent("alignment-mapper", alignment_payload)
+
+    results = [
+        brainstorm_response,
+        market_response,
+        scenario_response,
+        alignment_response,
+    ]
+
+    return results, derived_uncertainties, derived_customer_needs, derived_business_goals
+
+
+app = FastAPI(title="Prism Product Strategy Agents API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/v1/agents/graph", response_model=AgentGraphResponse)
+def get_agent_graph() -> AgentGraphResponse:
+    nodes = [AgentNodeResponse(**definition["node"]) for definition in AGENT_DEFINITIONS.values()]
+    return AgentGraphResponse(nodes=nodes, edges=AGENT_EDGES)
+
+
+@app.post("/v1/agents/query", response_model=AgentQueryResponse)
+def query_agent(payload: AgentQueryRequest) -> AgentQueryResponse:
+    agent_id = payload.agent_id
+    if agent_id not in AGENT_DEFINITIONS:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if not payload.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty")
+
+    parsed_payload = _parse_request_payload(agent_id, payload)
+    return _execute_agent(agent_id, parsed_payload)
+
+
+@app.post("/v1/agents/pipeline", response_model=StrategyPipelineResponse)
+def run_pipeline(payload: StrategyPipelineRequest) -> StrategyPipelineResponse:
+    results, uncertainties, customer_needs, business_goals = _run_strategy_pipeline(payload)
+
+    return StrategyPipelineResponse(
+        feature=payload.feature.strip(),
+        agent_results=results,
+        derived_uncertainties=uncertainties,
+        derived_customer_needs=customer_needs,
+        derived_business_goals=business_goals,
+    )
+
+
+@app.post("/v1/agents/converge", response_model=ConvergeResponse)
+def converge_agents(payload: ConvergeRequest) -> ConvergeResponse:
+    feature = payload.feature.strip()
+    if not feature:
+        raise HTTPException(status_code=400, detail="Field 'feature' cannot be empty.")
+
+    agent_outputs = payload.agent_outputs or {}
+    if not isinstance(agent_outputs, dict):  # pragma: no cover - defensive
+        raise HTTPException(status_code=400, detail="Field 'agent_outputs' must be an object.")
+
+    required = {"brainstorm", "market-sizing", "scenario-planning", "alignment-mapper"}
+    missing = sorted(key for key in required if key not in agent_outputs)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Missing agent outputs for convergence: {', '.join(missing)}.",
+        )
+
+    convergence_payload = {"feature": feature, "agent_outputs": agent_outputs}
+    summary = _execute_agent("convergence-hub", convergence_payload)
+
+    return ConvergeResponse(feature=feature, summary=summary)
+
+
+@app.post("/v1/agents/branch-converge", response_model=AgentQueryResponse)
+def converge_agent_branches(payload: BranchConvergeRequest) -> AgentQueryResponse:
+    return _execute_branch_convergence(payload)
+
+
+@app.get("/health")
+def health_check() -> Dict[str, str]:
+    return {"status": "ok"}

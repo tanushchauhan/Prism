@@ -17,8 +17,9 @@ import CustomNode from "@/components/graph/CustomNode";
 
 import "@xyflow/react/dist/style.css";
 import { Button } from "@/components/ui/button";
-import { ArrowUpIcon } from "lucide-react";
+import { ArrowUpIcon, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 type AgentNodeResponse = {
     id: string;
@@ -28,6 +29,8 @@ type AgentNodeResponse = {
     node_type: "start" | "end" | "conquered" | "undiscovered" | "island";
     focus: string;
     position: { x: number; y: number };
+    input_instructions: string;
+    input_example: Record<string, unknown>;
 };
 
 type AgentEdgeResponse = {
@@ -41,14 +44,45 @@ type AgentQueryResponse = {
     agent_id: string;
     agent_label: string;
     workflow: string;
-    summary: string;
-    insights: string[];
-    recommended_actions: string[];
+    output: unknown;
+    raw: string;
 };
 
 type AgentResultMap = Record<string, AgentQueryResponse>;
 
 type AgentLoadingMap = Record<string, boolean>;
+
+type AgentBranchMap = Record<string, AgentQueryResponse[]>;
+
+type BranchLoadingMap = Record<string, boolean>;
+
+type StrategyPipelineResponse = {
+    feature: string;
+    agent_results: AgentQueryResponse[];
+    derived_uncertainties: string[];
+    derived_customer_needs: string[];
+    derived_business_goals: string[];
+};
+
+type ConvergeResponse = {
+    feature: string;
+    summary: AgentQueryResponse;
+};
+
+type PipelineContext = {
+    uncertainties: string[];
+    customerNeeds: string[];
+    businessGoals: string[];
+};
+
+const CORE_AGENT_IDS = [
+    "brainstorm",
+    "market-sizing",
+    "scenario-planning",
+    "alignment-mapper",
+] as const;
+
+const CONVERGENCE_AGENT_ID = "convergence-hub" as const;
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
@@ -59,6 +93,18 @@ export default function GraphPage() {
     const [edges, setEdges] = useState<Edge[]>([]);
     const [agentResults, setAgentResults] = useState<AgentResultMap>({});
     const [agentLoading, setAgentLoading] = useState<AgentLoadingMap>({});
+    const [agentBranches, setAgentBranches] = useState<AgentBranchMap>({});
+    const [branchLoading, setBranchLoading] = useState<BranchLoadingMap>({});
+    const [featurePrompt, setFeaturePrompt] = useState("");
+    const [activeFeature, setActiveFeature] = useState("");
+    const [pipelineLoading, setPipelineLoading] = useState(false);
+    const [convergeLoading, setConvergeLoading] = useState(false);
+    const [pipelineContext, setPipelineContext] = useState<PipelineContext>({
+        uncertainties: [],
+        customerNeeds: [],
+        businessGoals: [],
+    });
+    const [, setResultCounts] = useState<Record<string, number>>({});
 
     const onNodesChange = useCallback(
         (changes: NodeChange[]) =>
@@ -77,29 +123,180 @@ export default function GraphPage() {
         []
     );
 
-    const handleAgentQuery = useCallback(async (agentId: string, prompt: string) => {
-        setAgentLoading((prev) => ({ ...prev, [agentId]: true }));
+    const summarizeOutput = useCallback((value: unknown) => {
+        if (value === null || value === undefined) {
+            return "";
+        }
+        if (typeof value === "string") {
+            return value.length > 200 ? `${value.slice(0, 197)}…` : value;
+        }
         try {
-            const response = await fetch(`${API_BASE_URL}/v1/agents/query`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ agent_id: agentId, prompt }),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Agent query failed: ${response.status}`);
-            }
-
-            const data: AgentQueryResponse = await response.json();
-            setAgentResults((prev) => ({ ...prev, [agentId]: data }));
+            const serialized = JSON.stringify(value, null, 2);
+            return serialized.length > 220 ? `${serialized.slice(0, 217)}…` : serialized;
         } catch (error) {
-            console.error("Failed to query agent", error);
-        } finally {
-            setAgentLoading((prev) => ({ ...prev, [agentId]: false }));
+            console.warn("Unable to summarize agent output", error);
+            return String(value);
         }
     }, []);
+
+    const addResultToGraph = useCallback(
+        (response: AgentQueryResponse, options?: { title?: string; trackBranch?: boolean }) => {
+            const base = catalogNodes.find((node) => node.id === response.agent_id);
+            if (!base) {
+                return;
+            }
+
+            let computedCount = 0;
+            setResultCounts((prev) => {
+                const next = (prev[response.agent_id] ?? 0) + 1;
+                computedCount = next;
+                return { ...prev, [response.agent_id]: next };
+            });
+
+            const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            const nodeId = `result-${response.agent_id}-${stamp}`;
+            const preview = summarizeOutput(response.output);
+
+            setNodes((current) => {
+                const template = current.find((item) => item.id === response.agent_id);
+                const basePosition = template?.position ?? base.position;
+
+                const newNode = {
+                    id: nodeId,
+                    position: {
+                        x: basePosition.x + 220,
+                        y: basePosition.y + (computedCount - 1) * 160,
+                    },
+                    type: "custom",
+                    data: {
+                        label: base.label,
+                        titleOverride: options?.title ?? `${base.label} • Run ${computedCount}`,
+                        description: preview || base.description,
+                        workflow: response.workflow,
+                        focus: base.focus,
+                        nodeType: base.node_type,
+                        agentId: response.agent_id,
+                        result: response,
+                        readOnly: true,
+                        isDynamic: true,
+                    },
+                } satisfies Node;
+
+                return [...current, newNode];
+            });
+
+            setEdges((current) => {
+                const newEdge = {
+                    id: `edge-${nodeId}`,
+                    source: response.agent_id,
+                    target: nodeId,
+                    type: "dirt",
+                    data: {
+                        label: options?.title ?? `Result ${computedCount}`,
+                        isDynamic: true,
+                    },
+                } satisfies Edge;
+
+                return [...current, newEdge];
+            });
+            if (options?.trackBranch !== false) {
+                setAgentBranches((prev) => {
+                    const next = [...(prev[response.agent_id] ?? []), response];
+                    return { ...prev, [response.agent_id]: next };
+                });
+            }
+        },
+        [catalogNodes, summarizeOutput]
+    );
+
+    const handleAgentQuery = useCallback(
+        async (agentId: string, prompt: string) => {
+            setAgentLoading((prev) => ({ ...prev, [agentId]: true }));
+            try {
+                const featureContext = (activeFeature || featurePrompt).trim();
+                const supportingOutputs: Record<string, unknown> = {};
+                Object.entries(agentResults).forEach(([key, value]) => {
+                    if (value?.output !== undefined) {
+                        supportingOutputs[key] = value.output;
+                    }
+                });
+                const response = await fetch(`${API_BASE_URL}/v1/agents/query`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        agent_id: agentId,
+                        prompt,
+                        feature: featureContext || undefined,
+                        parent_output: agentResults[agentId]?.output ?? null,
+                        derived_uncertainties: pipelineContext.uncertainties,
+                        derived_customer_needs: pipelineContext.customerNeeds,
+                        derived_business_goals: pipelineContext.businessGoals,
+                        supporting_outputs: Object.keys(supportingOutputs).length ? supportingOutputs : undefined,
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Agent query failed: ${response.status}`);
+                }
+
+                const data: AgentQueryResponse = await response.json();
+                setAgentResults((prev) => ({ ...prev, [agentId]: data }));
+                addResultToGraph(data);
+            } catch (error) {
+                console.error("Failed to query agent", error);
+            } finally {
+                setAgentLoading((prev) => ({ ...prev, [agentId]: false }));
+            }
+        },
+        [activeFeature, featurePrompt, agentResults, pipelineContext, addResultToGraph]
+    );
+
+    const handleBranchConverge = useCallback(
+        async (agentId: string) => {
+            const branches = agentBranches[agentId];
+            const feature = (activeFeature || featurePrompt).trim();
+            if (!branches?.length) {
+                console.warn("No branch explorations to converge for", agentId);
+                return;
+            }
+            if (!feature) {
+                console.warn("Provide a feature prompt before converging branches.");
+                return;
+            }
+
+            setBranchLoading((prev) => ({ ...prev, [agentId]: true }));
+            try {
+                const response = await fetch(`${API_BASE_URL}/v1/agents/branch-converge`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        agent_id: agentId,
+                        feature,
+                        parent_output: agentResults[agentId]?.output ?? null,
+                        branch_outputs: branches.map((item) => item.output),
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Branch convergence failed: ${response.status}`);
+                }
+
+                const data: AgentQueryResponse = await response.json();
+                setAgentResults((prev) => ({ ...prev, [agentId]: data }));
+                addResultToGraph(data, { title: data.agent_label ?? "Branch Convergence", trackBranch: false });
+                setAgentBranches((prev) => ({ ...prev, [agentId]: [] }));
+            } catch (error) {
+                console.error("Failed to converge branches", error);
+            } finally {
+                setBranchLoading((prev) => ({ ...prev, [agentId]: false }));
+            }
+        },
+        [agentBranches, activeFeature, featurePrompt, agentResults, addResultToGraph]
+    );
 
     useEffect(() => {
         const fetchGraph = async () => {
@@ -121,8 +318,13 @@ export default function GraphPage() {
     }, []);
 
     useEffect(() => {
-        setNodes((current) =>
-            catalogNodes.map((node) => {
+        setNodes((current) => {
+            const dynamicNodes = current.filter((node) => {
+                const data = node.data as { isDynamic?: boolean } | undefined;
+                return Boolean(data?.isDynamic);
+            });
+
+            const templateNodes = catalogNodes.map((node) => {
                 const existing = current.find((item) => item.id === node.id);
 
                 return {
@@ -139,26 +341,164 @@ export default function GraphPage() {
                         onSend: handleAgentQuery,
                         result: agentResults[node.id],
                         isLoading: agentLoading[node.id] ?? false,
+                        inputInstructions: node.input_instructions,
+                        inputExample: node.input_example,
+                        branchCount: agentBranches[node.id]?.length ?? 0,
+                        onConvergeBranches: handleBranchConverge,
+                        isConvergingBranches: branchLoading[node.id] ?? false,
                     },
                 } satisfies Node;
-            })
-        );
-    }, [catalogNodes, handleAgentQuery, agentResults, agentLoading]);
+            });
+
+            return [...templateNodes, ...dynamicNodes];
+        });
+    }, [
+        catalogNodes,
+        handleAgentQuery,
+        agentResults,
+        agentLoading,
+        agentBranches,
+        handleBranchConverge,
+        branchLoading,
+    ]);
 
     useEffect(() => {
-        setEdges(
-            catalogEdges.map((edge) => ({
+        setEdges((current) => {
+            const dynamicEdges = current.filter((edge) => {
+                const data = edge.data as { isDynamic?: boolean } | undefined;
+                return Boolean(data?.isDynamic);
+            });
+
+            const templateEdges = catalogEdges.map((edge) => ({
                 id: edge.id,
                 source: edge.source,
                 target: edge.target,
                 type: "dirt",
                 data: edge.label ? { label: edge.label } : undefined,
-            }))
-        );
+            }));
+
+            return [...templateEdges, ...dynamicEdges];
+        });
     }, [catalogEdges]);
+
+    const handlePipelineRun = useCallback(async () => {
+        const trimmedFeature = featurePrompt.trim();
+        if (!trimmedFeature) {
+            console.warn("Feature prompt is required to run the pipeline.");
+            return;
+        }
+
+        setPipelineLoading(true);
+        setPipelineContext({ uncertainties: [], customerNeeds: [], businessGoals: [] });
+        setAgentBranches({});
+        setBranchLoading({});
+        setResultCounts({});
+        setAgentResults((prev) => {
+            const next = { ...prev };
+            delete next[CONVERGENCE_AGENT_ID];
+            return next;
+        });
+        setAgentLoading((prev) => {
+            const next = { ...prev };
+            CORE_AGENT_IDS.forEach((id) => {
+                next[id] = true;
+            });
+            return next;
+        });
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/v1/agents/pipeline`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ feature: trimmedFeature }),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Pipeline run failed: ${response.status}`);
+            }
+
+            const data: StrategyPipelineResponse = await response.json();
+            setActiveFeature(data.feature);
+            setPipelineContext({
+                uncertainties: data.derived_uncertainties ?? [],
+                customerNeeds: data.derived_customer_needs ?? [],
+                businessGoals: data.derived_business_goals ?? [],
+            });
+
+            const nextResults: AgentResultMap = {};
+            data.agent_results.forEach((result) => {
+                nextResults[result.agent_id] = result;
+            });
+            setAgentResults((prev) => ({ ...prev, ...nextResults }));
+        } catch (error) {
+            console.error("Failed to run strategy pipeline", error);
+        } finally {
+            setPipelineLoading(false);
+            setAgentLoading((prev) => {
+                const next = { ...prev };
+                CORE_AGENT_IDS.forEach((id) => {
+                    next[id] = false;
+                });
+                return next;
+            });
+        }
+    }, [featurePrompt, addResultToGraph]);
+
+    const handleConverge = useCallback(async () => {
+        const feature = (activeFeature || featurePrompt).trim();
+        if (!feature) {
+            console.warn("Run the pipeline or provide a feature before converging.");
+            return;
+        }
+
+        const missingAgents = CORE_AGENT_IDS.filter((id) => !agentResults[id]);
+        if (missingAgents.length > 0) {
+            console.warn("Need outputs from all core agents before converging: ", missingAgents.join(", "));
+            return;
+        }
+
+        setConvergeLoading(true);
+        setAgentLoading((prev) => ({ ...prev, [CONVERGENCE_AGENT_ID]: true }));
+
+        try {
+            const agentOutputs = CORE_AGENT_IDS.reduce<Record<string, unknown>>((acc, id) => {
+                acc[id] = agentResults[id]?.output;
+                return acc;
+            }, {});
+
+            const response = await fetch(`${API_BASE_URL}/v1/agents/converge`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ feature, agent_outputs: agentOutputs }),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Convergence failed: ${response.status}`);
+            }
+
+            const data: ConvergeResponse = await response.json();
+            setActiveFeature(data.feature);
+            setAgentResults((prev) => ({ ...prev, [data.summary.agent_id]: data.summary }));
+            addResultToGraph(data.summary, { title: "Convergence Summary" });
+        } catch (error) {
+            console.error("Failed to converge agent outputs", error);
+        } finally {
+            setConvergeLoading(false);
+            setAgentLoading((prev) => ({ ...prev, [CONVERGENCE_AGENT_ID]: false }));
+        }
+    }, [activeFeature, featurePrompt, agentResults, addResultToGraph]);
 
     const discoveredCount = useMemo(
         () => Object.keys(agentResults).length,
+        [agentResults]
+    );
+
+    const coreAgentsReady = useMemo(
+        () => CORE_AGENT_IDS.every((id) => Boolean(agentResults[id])),
         [agentResults]
     );
 
@@ -183,6 +523,67 @@ export default function GraphPage() {
             >
                 <XYCavernBackground seed="graph-cavern" />
                 <Controls />
+                <div className="absolute top-6 left-6 z-10 w-[420px] max-w-md space-y-3 rounded-lg border border-border bg-card/90 p-4 shadow-lg">
+                    <div className="space-y-1">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Strategy pipeline
+                        </div>
+                        <div className="text-sm text-foreground/80">
+                            Start with a feature problem statement, then run it through each agent and converge when ready.
+                        </div>
+                    </div>
+                    <Textarea
+                        value={featurePrompt}
+                        onChange={(event) => setFeaturePrompt(event.target.value)}
+                        rows={4}
+                        placeholder="Describe the feature or problem you want to explore"
+                        disabled={pipelineLoading}
+                    />
+                    <div className="flex gap-2">
+                        <Button
+                            onClick={handlePipelineRun}
+                            disabled={pipelineLoading || !featurePrompt.trim()}
+                            className="flex-1 flex items-center justify-center gap-2"
+                        >
+                            {pipelineLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                            <span>Launch Pipeline</span>
+                        </Button>
+                        <Button
+                            onClick={handleConverge}
+                            variant="outline"
+                            disabled={!coreAgentsReady || convergeLoading}
+                            className="flex-1 flex items-center justify-center gap-2"
+                        >
+                            {convergeLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                            <span>Converge Branches</span>
+                        </Button>
+                    </div>
+                    {activeFeature && (
+                        <div className="space-y-2 rounded-md border border-border/60 bg-muted/40 p-3 text-xs text-muted-foreground">
+                            <div>
+                                <span className="font-semibold text-foreground">Active feature:</span> {activeFeature}
+                            </div>
+                            <div>
+                                <span className="font-semibold text-foreground">Derived uncertainties:</span>{" "}
+                                {pipelineContext.uncertainties.length
+                                    ? pipelineContext.uncertainties.join(" • ")
+                                    : "Pending pipeline insights"}
+                            </div>
+                            <div>
+                                <span className="font-semibold text-foreground">Customer needs:</span>{" "}
+                                {pipelineContext.customerNeeds.length
+                                    ? pipelineContext.customerNeeds.join(" • ")
+                                    : "Generated once the pipeline runs"}
+                            </div>
+                            <div>
+                                <span className="font-semibold text-foreground">Business goals:</span>{" "}
+                                {pipelineContext.businessGoals.length
+                                    ? pipelineContext.businessGoals.join(" • ")
+                                    : "Generated once the pipeline runs"}
+                            </div>
+                        </div>
+                    )}
+                </div>
                 <div className="absolute flex flex-row items-end bottom-7 right-4 min-w-1/4 justify-end bg-card border-border border-4 bg-opacity-60 text-foreground px-4 py-3 rounded-md z-10 pointer-events-none select-none text-sm">
                     <div className="flex flex-col w-full gap-1">
                         <div className="flex flex-row items-center gap-2">
@@ -191,6 +592,11 @@ export default function GraphPage() {
                                 <ArrowUpIcon className="font-bold" />
                             </Button>
                         </div>
+                        {activeFeature && (
+                            <div className="flex justify-end text-xs text-muted-foreground">
+                                Active feature: {activeFeature}
+                            </div>
+                        )}
                         <div className="flex justify-end text-xs text-muted-foreground">
                             {discoveredCount} agent response{discoveredCount === 1 ? "" : "s"} captured
                         </div>
