@@ -1,0 +1,38 @@
+# PrisM Backend Dependencies
+
+# FastAPI and server
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+
+# Pydantic for data validation
+pydantic==2.5.0
+
+# LangGraph and LangChain for workflows
+langgraph
+langchain
+langchain-core
+
+# Google Gemini API
+google-generativeai==0.3.2
+
+# HTTP clients
+requests==2.31.0
+httpx==0.25.1
+
+# Web scraping
+beautifulsoup4==4.12.2
+lxml==4.9.3
+duckduckgo-search==4.1.1
+
+# Jira integration
+urllib3==2.1.0
+
+# Environment variables
+python-dotenv==1.0.0
+
+# ChromaDB for vector storage
+chromadb==0.4.18
+
+# Additional utilities
+python-dateutil==2.8.2

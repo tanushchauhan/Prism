@@ -1,0 +1,28 @@
+{
+  "workflow_name": "MeetingCopilot",
+  "job_id": "job-8baa4329-b976-4063-8dfa-819085ddc421",
+  "status": "complete",
+  "outputs": {
+    "MeetingCopilotAgent": {
+      "summary": [
+        "Prioritized dark mode for the upcoming sprint.",
+        "John will be responsible for creating designs for dark mode.",
+        "A question arose regarding the necessity of a mobile app."
+      ],
+      "decisions": [
+        "Prioritize dark mode"
+      ],
+      "action_items": [
+        {
+          "description": "Create designs for dark mode",
+          "owner": "John",
+          "suggested_due": "this sprint"
+        }
+      ],
+      "open_questions": [
+        "Do we need a mobile app?"
+      ]
+    }
+  },
+  "timestamp": "2025-11-08T23:40:28.864663"
+}

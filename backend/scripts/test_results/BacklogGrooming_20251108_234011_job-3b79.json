@@ -1,0 +1,49 @@
+{
+  "workflow_name": "BacklogGrooming",
+  "job_id": "job-3b7920f9-e585-4048-b911-d15dc3fbbd41",
+  "status": "complete",
+  "outputs": {
+    "BacklogGroomingAgent": [
+      {
+        "cluster_id": "C-1",
+        "representative_ticket_ids": [
+          "T-1"
+        ],
+        "canonical_user_story": "As a user, I want to switch between light and dark themes, so that I can use the application comfortably in different lighting conditions and reduce eye strain.",
+        "acceptance_criteria": [
+          "Given I am on the settings page",
+          "When I toggle the dark mode switch",
+          "Then the application's theme should change to dark mode",
+          "And the change should persist across sessions"
+        ],
+        "tags": [
+          "theme",
+          "dark mode",
+          "UI"
+        ],
+        "rough_priority": "Medium"
+      },
+      {
+        "cluster_id": "C-2",
+        "representative_ticket_ids": [
+          "T-2"
+        ],
+        "canonical_user_story": "As a user, I want my tasks to sync reliably with Slack, so that I don't miss any updates and can manage my work effectively.",
+        "acceptance_criteria": [
+          "Given a task is updated in the application",
+          "When the Slack sync is enabled",
+          "Then the task update should be reflected in Slack within 5 minutes",
+          "And if a task is created in Slack via integration",
+          "Then it should appear in the application's task list"
+        ],
+        "tags": [
+          "integration",
+          "slack",
+          "sync"
+        ],
+        "rough_priority": "High"
+      }
+    ]
+  },
+  "timestamp": "2025-11-08T23:40:11.897852"
+}
