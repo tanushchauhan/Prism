@@ -16,7 +16,7 @@ except ImportError:  # pragma: no cover - optional dependency for local dev
     OpenAI = None  # type: ignore
 
 API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1")
-API_KEY = os.getenv("NVIDIA_API_KEY")
+API_KEY =  "***REMOVED_ROTATED_KEY***"
 
 SYSTEM_PROMPT = "You are a product strategist. Always respond with valid JSON."
 
@@ -2385,3 +2385,8 @@ def get_feature(feature_id: str) -> FeatureResponse:
 @app.get("/health")
 def health_check() -> Dict[str, str]:
     return {"status": "ok"}
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
