@@ -1,14 +1,19 @@
 import { ThemeProvider } from "./themes/themeprovider";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Hero } from "./pages/hero";
+import GraphPage from "./pages/graph";
+import { DefaultLayout } from "./layouts/defaultlayout";
 
 function App() {
     return (
         <ThemeProvider>
             <BrowserRouter>
-                <Routes>
-                    <Route path="/" element={<Hero />} />
-                </Routes>
+                <DefaultLayout>
+                    <Routes>
+                        <Route path="/" element={<Hero />} />
+                        <Route path="/graph" element={<GraphPage />} />
+                    </Routes>
+                </DefaultLayout>
             </BrowserRouter>
         </ThemeProvider>
     );
