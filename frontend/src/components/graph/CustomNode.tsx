@@ -182,6 +182,15 @@ export default function CustomNode({ data }: CustomNodeProps) {
         "market-sizing": "e.g. \"Size this for mid-market universities with 20k students\"",
         "scenario-planning": "e.g. \"Consider slow LMS adoption and budget cuts\"",
         "alignment-mapper": "e.g. \"Prioritize retention goals over acquisition\"",
+        "story-refinement": "e.g. \"Tighten the story for advisor dashboards and edge cases\"",
+        "backlog-prioritization": "e.g. \"Focus the backlog on churn-reducing work\"",
+        "competitor-analysis": "e.g. \"Compare us vs Notion and Microsoft Loop\"",
+        "industry-trends": "e.g. \"Cluster AI-in-education headlines and risks\"",
+        "test-case-generator": "e.g. \"Cover sync conflicts and offline users\"",
+        "design-iteration": "e.g. \"Incorporate feedback about color contrast\"",
+        "gtm-strategy": "e.g. \"Plan launch messaging for Fall semester\"",
+        "release-notes": "e.g. \"Summarize the Canvas sync and bug fixes\"",
+        "stakeholder-communication": "e.g. \"Executive update on pilot status and risks\"",
     };
     const promptHint = promptExamples[agentId] ?? "Share concerns, constraints, or new ideas in plain language.";
 

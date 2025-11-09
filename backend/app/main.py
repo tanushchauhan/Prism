@@ -147,11 +147,11 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "id": "brainstorm",
             "label": "Idea Brainstormer",
             "description": "Generate structured product ideas from a brief, mirroring the notebook helper.",
-            "workflow": "Idea Generation",
+            "workflow": "Project & Ideation",
             "node_type": "start",
             "focus": "Transform a short brief into several product ideas with risks and value props.",
-            "position": {"x": -280.0, "y": 0.0},
-            "input_instructions": "Describe the brief or adjustments you want. Mention constraints or how many ideas to explore if relevant.",
+            "position": {"x": -620.0, "y": -160.0},
+            "input_instructions": "Describe the brief or adjustments you want in plain language. Mention constraints or how many ideas to explore if relevant.",
             "input_example": {
                 "brief": "Students struggle to track assignments across many tools.",
                 "n_ideas": 6,
@@ -167,14 +167,14 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             },
             {
                 "name": "Group Pulse Tracker",
-                "one_liner": "Shared workspace that tracks group projects, nudging teammates on blockers before deadlines slip.",
+                "one_liner": "Shared workspace that tracks group projects and nudges teammates before deadlines slip.",
                 "target_users": ["Project-heavy courses", "Student club officers"],
-                "key_value": "Combines chat, tasks, and version history so everyone sees the same status updates.",
+                "key_value": "Combines chat, tasks, and history so everyone sees the same status updates.",
                 "key_risks": ["Adoption friction from incumbent tools", "Notification fatigue"],
             },
             {
                 "name": "AutoSync Study Coach",
-                "one_liner": "Personalized study coach that plans weekly focus blocks and adapts when schedule conflicts appear.",
+                "one_liner": "Personalized study coach that plans weekly focus blocks and adapts when schedules change.",
                 "target_users": ["Students balancing work and school", "Neurodivergent learners"],
                 "key_value": "Surfaces prioritized task lists, time estimates, and nudges when commitments slip.",
                 "key_risks": ["Requires reliable calendar access", "Potential over-dependence on suggestions"],
@@ -186,10 +186,10 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "id": "market-sizing",
             "label": "Market Sizing Estimator",
             "description": "Run TAM / SAM / SOM estimates from lightweight assumptions.",
-            "workflow": "Market Analysis",
+            "workflow": "Project & Ideation",
             "node_type": "undiscovered",
             "focus": "Quantify opportunity using explicit assumptions and dollar estimates.",
-            "position": {"x": 0.0, "y": 160.0},
+            "position": {"x": -620.0, "y": 40.0},
             "input_instructions": "Share the product context and any new assumptions you want considered in plain language.",
             "input_example": {
                 "context": "Product: AI-powered student planner app for US college students. Revenue model: $5/month subscription.",
@@ -197,21 +197,22 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         },
         "fallback": {
             "assumptions": [
-                "18M U.S. undergrads, 70% smartphone adoption for productivity apps",
-                "$60 annual ARPU from $5/month subscription with 20% conversion",
+                "18M U.S. undergrads with 70% smartphone adoption for productivity apps",
+                "20% of students would trial an AI planning assistant at $5/month",
+                "Retention stabilizes at 45% after onboarding improvements",
             ],
             "numbers": {
                 "tam": {
-                    "value": 720000000.0,
-                    "explanation": "All undergrads paying $40 average annualized revenue across markets.",
+                    "value": 756000000.0,
+                    "explanation": "18M students * $5/month * 7 months of active need per year.",
                 },
                 "sam": {
-                    "value": 315000000.0,
-                    "explanation": "Focus on 4-year college students with productivity app affinity.",
+                    "value": 189000000.0,
+                    "explanation": "Target 30% of campuses open to third-party tools with similar adoption assumptions.",
                 },
                 "som": {
-                    "value": 63000000.0,
-                    "explanation": "Assumes 20% capture of SAM over 3 years with freemium upgrades.",
+                    "value": 25515000.0,
+                    "explanation": "Assumes capturing 15% of SAM with 45% retention after the first year.",
                 },
             },
         },
@@ -220,50 +221,59 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "node": {
             "id": "scenario-planning",
             "label": "Scenario Planner",
-            "description": "Explore best, base, and worst-case futures around core uncertainties.",
-            "workflow": "Strategic Foresight",
+            "description": "Explore best, base, and worst case futures for the concept.",
+            "workflow": "Project & Ideation",
             "node_type": "undiscovered",
-            "focus": "Map product implications under varying market and execution conditions.",
-            "position": {"x": 280.0, "y": 0.0},
-            "input_instructions": "List the product description plus uncertainties or what-ifs you want the scenarios to explore.",
+            "focus": "Surface drivers and implications for wildly different future states.",
+            "position": {"x": -620.0, "y": 240.0},
+            "input_instructions": "List uncertainties or shifts you want stress-tested. Plain language is welcome.",
             "input_example": {
-                "product_desc": "AI copilot for student productivity that tracks tasks, deadlines, and study plans.",
+                "product_desc": "AI copilot for student productivity that helps track tasks and study plans.",
                 "uncertainties": [
-                    "How quickly universities allow third-party integrations",
                     "Student willingness to pay",
+                    "Third-party LMS integration approvals",
                 ],
             },
         },
         "fallback": {
             "best_case": {
-                "name": "Preferred campus copilot",
-                "description": "Universities fast-track integrations and students embrace paid productivity support.",
-                "key_drivers": ["Broad LMS partnerships", "Positive student word-of-mouth"],
-                "product_implications": [
-                    "Invest in integration automation",
-                    "Launch premium planning analytics",
+                "name": "Campus essential",
+                "description": "Universities accelerate integrations and students embrace the assistant as a trusted planner.",
+                "key_drivers": [
+                    "Rapid LMS partnerships",
+                    "Viral student communities",
                 ],
-                "metrics_outlook": "Activation and retention climb >35%, subscription uptake doubles year over year.",
+                "product_implications": [
+                    "Double down on integrations and campus ambassadors",
+                    "Launch premium retention add-ons",
+                ],
+                "metrics_outlook": "Activation tops 60% with subscription conversion above 20%.",
             },
             "base_case": {
-                "name": "Steady adoption",
-                "description": "Integrations grow steadily with moderate student conversion to paid tiers.",
-                "key_drivers": ["Selective campus pilots", "Strong onboarding"],
-                "product_implications": [
-                    "Prioritize top LMS integrations",
-                    "Optimize trial-to-paid journey",
+                "name": "Focused traction",
+                "description": "Steady growth in tech-forward campuses while others lag due to procurement hurdles.",
+                "key_drivers": [
+                    "Selective campus onboarding",
+                    "Word-of-mouth among study-heavy majors",
                 ],
-                "metrics_outlook": "Activation 20%, retention 15% above baseline, revenue tracks plan.",
+                "product_implications": [
+                    "Prioritize self-serve onboarding",
+                    "Invest in success playbooks for academic advisors",
+                ],
+                "metrics_outlook": "Activation ~40% with moderate subscription uptake.",
             },
             "worst_case": {
-                "name": "Fragmented landscape",
-                "description": "Integrations stall and incumbents ship similar planners that erode differentiation.",
-                "key_drivers": ["Vendor lock-in", "Price wars"],
-                "product_implications": [
-                    "Expand focus to cross-platform overlays",
-                    "Differentiate with tutoring partnerships",
+                "name": "Crowded shelf",
+                "description": "Big platforms replicate core value while campuses tighten access to external tools.",
+                "key_drivers": [
+                    "Vendor lock-in from incumbents",
+                    "Student privacy pushback",
                 ],
-                "metrics_outlook": "Activation flat, retention dips, subscription revenue underperforms by 40%.",
+                "product_implications": [
+                    "Focus on differentiated planning intelligence",
+                    "Develop offline-first workflows",
+                ],
+                "metrics_outlook": "Activation slips below 20% with churn pressure.",
             },
         },
     },
@@ -271,22 +281,20 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "node": {
             "id": "alignment-mapper",
             "label": "Needs & Goals Mapper",
-            "description": "Score product ideas by how well they align with customer needs and business goals.",
-            "workflow": "Prioritization",
-            "node_type": "end",
-            "focus": "Connect validated ideas to the needs and KPIs they advance.",
-            "position": {"x": 0.0, "y": 320.0},
-            "input_instructions": (
-                "Tell the agent which customer needs or business goals to emphasize, and which ideas to compare."
-            ),
+            "description": "Align customer needs with business goals to evaluate ideas.",
+            "workflow": "Project & Ideation",
+            "node_type": "undiscovered",
+            "focus": "Reveal which ideas best serve customer pains and company objectives.",
+            "position": {"x": -620.0, "y": 440.0},
+            "input_instructions": "Share any new needs or goals. The agent will map how candidate ideas line up.",
             "input_example": {
                 "customer_needs": [
                     "I don’t want to miss deadlines.",
-                    "I want all my tasks in one place.",
+                    "I need help prioritizing what to do today.",
                 ],
                 "business_goals": [
                     "Increase weekly active users.",
-                    "Grow paid subscriptions.",
+                    "Reduce churn in first 30 days.",
                 ],
                 "ideas": [
                     {"id": "F1", "title": "Smart daily priority list"},
@@ -298,64 +306,310 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             {
                 "id": "F1",
                 "title": "Smart daily priority list",
-                "supports_needs": [
-                    "I need help prioritizing what to do today.",
-                    "I don’t want to miss deadlines.",
-                ],
+                "supports_needs": ["I don’t want to miss deadlines."],
                 "supports_goals": ["Increase weekly active users."],
                 "alignment_score": "High",
-                "comments": "Directly reduces deadline anxiety and increases stickiness through daily utility.",
-            },
-            {
-                "id": "F2",
-                "title": "Calendar sync with LMS deadlines",
-                "supports_needs": [
-                    "I want all my tasks in one place.",
-                    "I don’t want to miss deadlines.",
-                ],
-                "supports_goals": [
-                    "Increase weekly active users.",
-                    "Reduce churn in first 30 days.",
-                ],
-                "alignment_score": "High",
-                "comments": "Syncing official dates into the planner removes manual work and increases early retention.",
-            },
-            {
-                "id": "F3",
-                "title": "Social study groups feature",
-                "supports_needs": ["I need help prioritizing what to do today."],
-                "supports_goals": ["Grow paid subscriptions."],
-                "alignment_score": "Medium",
-                "comments": "Creates network effects but requires moderation and may not impact activation immediately.",
-            },
+                "comments": "Clear value for deadline management and retention.",
+            }
         ],
+    },
+    "story-refinement": {
+        "node": {
+            "id": "story-refinement",
+            "label": "Story Refinement Agent",
+            "description": "Turn a rough user story into a development-ready artifact with criteria and questions.",
+            "workflow": "Requirements & Development",
+            "node_type": "undiscovered",
+            "focus": "Produce refined user stories with acceptance criteria and clarifications.",
+            "position": {"x": -140.0, "y": -80.0},
+            "input_instructions": "Paste a rough user story or describe the capability. Mention any edge cases to explore.",
+            "input_example": {
+                "user_story": "As a student, I want a daily priority list so I can focus on what matters today.",
+                "notes": "Consider calendar conflicts and overdue tasks.",
+            },
+        },
+        "fallback": {
+            "refined_story": "As a busy undergraduate, I need a consolidated daily plan that adapts to class deadlines so I stay on track without juggling multiple tools.",
+            "acceptance_criteria": [
+                "Given synced assignments, when the day starts then the student sees a prioritized list with time estimates.",
+                "When a new deadline arrives mid-day, the plan reprioritizes and highlights the change.",
+            ],
+            "edge_cases": [
+                "No assignments available for the day",
+                "Multiple tasks with identical priority",
+            ],
+            "clarifying_questions": [
+                "Do we block out calendar time automatically or only suggest time windows?",
+                "How should conflicts with personal events be treated?",
+            ],
+            "development_notes": [
+                "Ensure integrations gracefully handle partial data",
+                "Provide analytics hooks for completion tracking",
+            ],
+        },
+    },
+    "backlog-prioritization": {
+        "node": {
+            "id": "backlog-prioritization",
+            "label": "Backlog Prioritization Agent",
+            "description": "Score backlog items with Now/Next/Later, impact, effort, and confidence.",
+            "workflow": "Requirements & Development",
+            "node_type": "undiscovered",
+            "focus": "Recommend implementation order using stored feature backlog context.",
+            "position": {"x": -140.0, "y": 200.0},
+            "input_instructions": "Describe what kind of prioritization lens you want (e.g., focus on retention).",
+            "input_example": {
+                "guidance": "Highlight features that reduce churn for first 30 days.",
+            },
+        },
+        "fallback": [
+            {
+                "id": "F1",
+                "title": "Smart daily priority list",
+                "priority": "Now",
+                "impact": "High",
+                "effort": "Medium",
+                "confidence": 0.7,
+                "rationale": "Directly addresses core student pain with clear demand signals.",
+                "next_step": "Define MVP scope and partner campus pilot.",
+            }
+        ],
+    },
+    "competitor-analysis": {
+        "node": {
+            "id": "competitor-analysis",
+            "label": "Competitor Analysis Agent",
+            "description": "Structure notes about competitors into strengths, weaknesses, and gaps.",
+            "workflow": "Customer & Market Research",
+            "node_type": "undiscovered",
+            "focus": "Clarify differentiation opportunities from messy research notes.",
+            "position": {"x": 340.0, "y": -80.0},
+            "input_instructions": "Drop in competitor notes or observations. Bullet lists are fine.",
+            "input_example": {
+                "notes": "Notion has collaborative docs but weak nudges. Google Tasks is lightweight but siloed.",
+            },
+        },
+        "fallback": {
+            "landscape_summary": "Established productivity suites own horizontal planning, leaving gaps in proactive academic guidance.",
+            "competitors": [
+                {
+                    "name": "Notion",
+                    "strengths": ["Flexible workspace", "Strong community templates"],
+                    "weaknesses": ["No automated prioritization", "Setup requires power users"],
+                    "differentiators": ["Position around academic-specific structure"],
+                }
+            ],
+            "market_gaps": ["Trusted academic prioritization assistant", "Unified view of coursework obligations"],
+            "opportunities": ["Bundle integrations with campus systems", "Offer advisor co-pilot mode"],
+        },
+    },
+    "industry-trends": {
+        "node": {
+            "id": "industry-trends",
+            "label": "Industry Trends Synthesis Agent",
+            "description": "Cluster trend signals into themes plus risks and opportunities.",
+            "workflow": "Customer & Market Research",
+            "node_type": "undiscovered",
+            "focus": "Turn scattered trend notes into actionable outlooks.",
+            "position": {"x": 340.0, "y": 200.0},
+            "input_instructions": "Share trend snippets, articles, or quotes. The agent will cluster them.",
+            "input_example": {
+                "signals": [
+                    "Universities investing in AI advising tools",
+                    "Students expecting mobile-first planning",
+                ],
+            },
+        },
+        "fallback": {
+            "themes": [
+                {
+                    "name": "Institutional AI adoption",
+                    "summary": "Campuses pilot AI copilots to scale advising.",
+                    "signals": ["RFPs for advising assistants", "Partnership announcements"],
+                }
+            ],
+            "risks": ["Heightened scrutiny on data privacy"],
+            "opportunities": ["Offer transparent controls for administrators", "Provide compliance-ready audit trails"],
+            "watch_signals": ["Policy shifts on AI in classrooms", "Competitor funding rounds"],
+        },
+    },
+    "test-case-generator": {
+        "node": {
+            "id": "test-case-generator",
+            "label": "Test Case Generator Agent",
+            "description": "Generate manual tests, Gherkin scenarios, and automation ideas from a user story.",
+            "workflow": "Prototyping & Testing",
+            "node_type": "undiscovered",
+            "focus": "Expand acceptance criteria into actionable test coverage.",
+            "position": {"x": 820.0, "y": -80.0},
+            "input_instructions": "Provide the user story or acceptance criteria to cover. Mention target platforms if relevant.",
+            "input_example": {
+                "user_story": "As a student I want a daily priority list so I can plan my day.",
+                "acceptance_criteria": ["Show overdue tasks first", "Update when class schedule changes"],
+            },
+        },
+        "fallback": {
+            "manual_tests": [
+                {
+                    "title": "Prioritized list renders on login",
+                    "steps": [
+                        "Log in as student with pending tasks",
+                        "Observe list sorted by urgency",
+                    ],
+                    "expected": "Tasks appear with priority badges and due times.",
+                }
+            ],
+            "gherkin_scenarios": [
+                "Given a synced calendar when a new assignment is added then the list reprioritizes the day",
+            ],
+            "automation_candidates": [
+                "API smoke test for priority scoring endpoint",
+            ],
+            "coverage_notes": "Ensure edge cases for days without assignments and overlapping events are covered.",
+        },
+    },
+    "design-iteration": {
+        "node": {
+            "id": "design-iteration",
+            "label": "Design Iteration Agent",
+            "description": "Transform feedback into an updated wireframe specification and rationale.",
+            "workflow": "Prototyping & Testing",
+            "node_type": "undiscovered",
+            "focus": "Digest user feedback and outline the next design revision.",
+            "position": {"x": 820.0, "y": 200.0},
+            "input_instructions": "Paste feedback highlights or usability notes. Mention desired design goals.",
+            "input_example": {
+                "feedback": [
+                    "Students want clearer color coding for urgency",
+                    "Reviewers struggled to find completed tasks",
+                ],
+            },
+        },
+        "fallback": {
+            "updated_wireframe": {
+                "summary": "Introduce urgency color badges and completed-task drawer.",
+                "key_sections": [
+                    "Header shows today's load and next class",
+                    "Main list groups critical vs upcoming",
+                ],
+            },
+            "changelog": [
+                {
+                    "change": "Added color-coded urgency pill next to each task",
+                    "rationale": "Usability tests showed students scanning for urgency first.",
+                }
+            ],
+            "open_questions": ["Do accessibility guidelines permit these color contrasts?"],
+            "next_steps": ["Prototype updated layout", "Run follow-up test with 5 students"],
+        },
+    },
+    "gtm-strategy": {
+        "node": {
+            "id": "gtm-strategy",
+            "label": "GTM Strategy Agent",
+            "description": "Craft positioning, messaging, channels, and launch phases.",
+            "workflow": "Go-to-Market Execution",
+            "node_type": "undiscovered",
+            "focus": "Shape the go-to-market approach tailored to each audience.",
+            "position": {"x": 1300.0, "y": -120.0},
+            "input_instructions": "Share the product direction and launch goals. Mention target audiences if known.",
+            "input_example": {
+                "feature_summary": "AI planner for campus students that unifies deadlines and schedules.",
+                "audiences": ["Students", "Academic advisors", "University buyers"],
+            },
+        },
+        "fallback": {
+            "positioning": "The first student planner that harmonizes campus systems into one adaptive plan.",
+            "personas": [
+                {
+                    "name": "Student self-starter",
+                    "messaging": "Stay ahead of every deadline with smart nudges and advisor-approved plans.",
+                }
+            ],
+            "channels": ["Campus ambassador program", "Social proof via student creators"],
+            "launch_phases": [
+                {
+                    "phase": "Beta pilots",
+                    "activities": ["Select 3 universities", "Gather testimonial stories"],
+                }
+            ],
+            "enablement_assets": ["One-sheet for advisors", "FAQ for IT/security"],
+        },
+    },
+    "release-notes": {
+        "node": {
+            "id": "release-notes",
+            "label": "Release Notes Agent",
+            "description": "Draft release notes tailored to different audiences from completed work.",
+            "workflow": "Go-to-Market Execution",
+            "node_type": "undiscovered",
+            "focus": "Summarize feature updates for users, support, and technical teams.",
+            "position": {"x": 1300.0, "y": 80.0},
+            "input_instructions": "List shipped features or fixes. Include context if a certain audience needs details.",
+            "input_example": {
+                "updates": [
+                    "Added LMS sync for Canvas",
+                    "Improved calendar conflict resolution",
+                ],
+            },
+        },
+        "fallback": {
+            "audience_summaries": {
+                "end_users": ["Canvas deadlines now sync automatically within minutes."],
+                "support": ["Expect questions about first sync timing; provide troubleshooting doc link."],
+                "technical": ["New sync service uses incremental polling every 5 minutes."],
+            },
+            "callouts": ["Known issue: Blackboard integration still in beta"],
+            "next_actions": ["Publish blog post", "Update in-app announcement"],
+        },
+    },
+    "stakeholder-communication": {
+        "node": {
+            "id": "stakeholder-communication",
+            "label": "Stakeholder Communication Agent",
+            "description": "Create concise launch or status updates tuned for executives or internal teams.",
+            "workflow": "Go-to-Market Execution",
+            "node_type": "undiscovered",
+            "focus": "Translate progress into clear updates with audience-specific tone.",
+            "position": {"x": 1300.0, "y": 280.0},
+            "input_instructions": "Share the latest milestones, risks, and the audience (e.g., execs).",
+            "input_example": {
+                "audience": "executive",
+                "highlights": ["Canvas sync pilot launched", "Retention cohort tracking live"],
+            },
+        },
+        "fallback": {
+            "audience": "executive",
+            "headline": "Student planner pilot expanding after successful Canvas sync launch.",
+            "status_bullets": [
+                "Canvas integration live with 200 pilot students",
+                "Early retention cohort showing +18% weekly activity",
+            ],
+            "risks": ["Need security review for Blackboard connector"],
+            "asks": ["Approve budget for security audit"],
+        },
     },
     "convergence-hub": {
         "node": {
             "id": "convergence-hub",
             "label": "Convergence Synthesizer",
-            "description": "Blend insights from every strategy agent into a decisive product brief.",
-            "workflow": "Alignment",
+            "description": "Combine all agent insights into a single north-star recommendation.",
+            "workflow": "Project & Ideation",
             "node_type": "end",
-            "focus": "Summarize the feature direction, key rationale, and next bets to pursue.",
-            "position": {"x": 0.0, "y": 500.0},
-            "input_instructions": (
-                "Provide JSON with keys 'feature' (string) and 'agent_outputs' (object) containing"
-                " the structured responses from other agents keyed by their IDs."
-            ),
+            "focus": "Summarize the journey and highlight prioritized next moves.",
+            "position": {"x": -140.0, "y": 440.0},
+            "input_instructions": "Provide collected agent outputs when you're ready to synthesize.",
             "input_example": {
-                "feature": "Students struggle to track commitments across tools.",
+                "feature": "Unified student planner",
                 "agent_outputs": {
                     "brainstorm": [
-                        {"name": "Unified Planner", "one_liner": "Consolidates tasks."}
+                        {"name": "Adaptive Agenda"},
+                        {"name": "Group Pulse Tracker"},
                     ],
                     "market-sizing": {
-                        "assumptions": ["10M target users", "$60 ARPU"],
                         "numbers": {
-                            "tam": {"value": 600000000, "explanation": "All targets"},
-                            "sam": {"value": 280000000, "explanation": "Primary focus"},
-                            "som": {"value": 56000000, "explanation": "10% capture"},
-                        },
+                            "tam": {"value": 756000000},
+                        }
                     },
                     "scenario-planning": {
                         "best_case": {"name": "Campus staple"},
@@ -383,7 +637,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             ],
             "risks": [
                 "Integration timelines slipping due to vendor approvals",
-                "Overwhelming students with complex automation without adequate guardrails",
+                "Overwhelming students with complex automation without guardrails",
             ],
             "outstanding_questions": [
                 "Which campuses have the most urgent unmet needs?",
@@ -399,12 +653,24 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
 }
 
 
+
 AGENT_EDGES: List[AgentEdgeResponse] = [
     AgentEdgeResponse(id="edge-1", source="brainstorm", target="market-sizing", label="size it"),
     AgentEdgeResponse(id="edge-2", source="market-sizing", target="scenario-planning", label="stress scenarios"),
-    AgentEdgeResponse(id="edge-3", source="scenario-planning", target="alignment-mapper", label="prioritize"),
-    AgentEdgeResponse(id="edge-4", source="alignment-mapper", target="convergence-hub", label="synthesize"),
+    AgentEdgeResponse(id="edge-3", source="scenario-planning", target="alignment-mapper", label="align"),
+    AgentEdgeResponse(id="edge-4", source="alignment-mapper", target="story-refinement", label="refine"),
+    AgentEdgeResponse(id="edge-5", source="story-refinement", target="backlog-prioritization", label="prioritize"),
+    AgentEdgeResponse(id="edge-6", source="alignment-mapper", target="competitor-analysis", label="analyze market"),
+    AgentEdgeResponse(id="edge-7", source="competitor-analysis", target="industry-trends", label="synthesize"),
+    AgentEdgeResponse(id="edge-8", source="story-refinement", target="test-case-generator", label="test it"),
+    AgentEdgeResponse(id="edge-9", source="test-case-generator", target="design-iteration", label="iterate"),
+    AgentEdgeResponse(id="edge-10", source="design-iteration", target="gtm-strategy", label="prepare launch"),
+    AgentEdgeResponse(id="edge-11", source="gtm-strategy", target="release-notes", label="announce"),
+    AgentEdgeResponse(id="edge-12", source="gtm-strategy", target="stakeholder-communication", label="brief stakeholders"),
+    AgentEdgeResponse(id="edge-13", source="release-notes", target="stakeholder-communication", label="share status"),
+    AgentEdgeResponse(id="edge-14", source="stakeholder-communication", target="convergence-hub", label="synthesize"),
 ]
+
 
 
 def _extract_json(raw_text: str) -> Any | None:
@@ -683,6 +949,271 @@ def _build_freeform_payload(agent_id: str, request: AgentQueryRequest, freeform:
             "customer_needs": needs,
             "business_goals": goals,
             "ideas": ideas,
+        }
+
+    if agent_id == "story-refinement":
+        parent_story = request.parent_output if isinstance(request.parent_output, dict) else {}
+        base_story = ""
+        if isinstance(parent_story, dict):
+            base_story = str(
+                parent_story.get("refined_story")
+                or parent_story.get("user_story")
+                or ""
+            ).strip()
+        story_candidate = freeform
+        candidate_lower = story_candidate.lower()
+        if candidate_lower.startswith("as ") or " i want " in candidate_lower or " so that " in candidate_lower:
+            base_story = story_candidate
+        if not base_story:
+            base_story = feature or "As a user, I want to achieve an outcome so that I realize value."
+        notes: List[str] = []
+        if freeform and freeform != base_story:
+            split_notes = _split_freeform_items(freeform)
+            if split_notes:
+                notes.extend(split_notes)
+            else:
+                notes.append(freeform)
+        if supporting_ideas:
+            primary = supporting_ideas[0]
+            summary_parts: List[str] = []
+            name = primary.get("name") or primary.get("title")
+            if name:
+                summary_parts.append(f"Primary concept: {name}")
+            one_liner = primary.get("one_liner") or primary.get("key_value")
+            if one_liner:
+                summary_parts.append(str(one_liner))
+            notes.extend(summary_parts)
+        existing_acceptance = _extract_acceptance_list(parent_story)
+        if not existing_acceptance and isinstance(supporting.get("story-refinement"), dict):
+            existing_acceptance = _extract_acceptance_list(supporting["story-refinement"])
+        return {
+            "user_story": base_story,
+            "notes": _unique_preserve_order(notes) or None,
+            "existing_acceptance": existing_acceptance or None,
+            "feature_context": feature or "",
+        }
+
+    if agent_id == "backlog-prioritization":
+        backlog_items = _collect_backlog_items()
+        if not backlog_items:
+            backlog_items = [
+                {
+                    "id": uuid.uuid4().hex,
+                    "title": (feature or "New opportunity").strip() or "New opportunity",
+                    "description": (feature or freeform or "Prioritize this opportunity.").strip(),
+                }
+            ]
+        guidance_text = freeform.strip() if freeform else ""
+        return {
+            "backlog_items": backlog_items,
+            "guidance": guidance_text or None,
+            "feature_context": feature or "",
+        }
+
+    if agent_id == "competitor-analysis":
+        notes = _split_freeform_items(freeform)
+        if not notes and supporting_ideas:
+            for idea in supporting_ideas[:2]:
+                title = idea.get("name") or idea.get("title")
+                differentiator = idea.get("key_value") or idea.get("one_liner")
+                if title and differentiator:
+                    notes.append(f"{title}: {differentiator}")
+        if not notes and feature:
+            notes = [feature]
+        if not notes:
+            notes = ["Assess incumbent positioning and differentiation opportunities."]
+        return {
+            "notes": notes,
+            "feature_context": feature or "",
+        }
+
+    if agent_id == "industry-trends":
+        signals = _split_freeform_items(freeform)
+        previous = supporting.get("industry-trends")
+        if not signals and isinstance(previous, dict):
+            themes = previous.get("themes")
+            if isinstance(themes, list):
+                for theme in themes:
+                    if isinstance(theme, dict):
+                        summary = theme.get("summary") or theme.get("name")
+                        if summary:
+                            signals.append(str(summary))
+        if not signals:
+            signals = _split_freeform_items(feature)
+        if not signals:
+            signals = ["Monitor institutional adoption of AI planning assistants."]
+        return {
+            "signals": signals,
+            "feature_context": feature or "",
+        }
+
+    if agent_id == "test-case-generator":
+        story_source = request.parent_output if isinstance(request.parent_output, dict) else {}
+        if not story_source and isinstance(supporting.get("story-refinement"), dict):
+            story_source = supporting["story-refinement"]
+        user_story = str(
+            (story_source.get("refined_story") if isinstance(story_source, dict) else None)
+            or (story_source.get("user_story") if isinstance(story_source, dict) else None)
+            or freeform
+            or feature
+            or "As a user, I want guidance so I stay on track."
+        ).strip()
+        acceptance = _extract_acceptance_list(story_source)
+        extra_acceptance = _split_freeform_items(freeform)
+        if extra_acceptance:
+            acceptance = _unique_preserve_order((acceptance or []) + extra_acceptance)
+        if not acceptance:
+            acceptance = _split_freeform_items(feature)
+        if not acceptance:
+            acceptance = ["Surface the most urgent commitments first."]
+        notes: List[str] = []
+        if supporting_ideas:
+            primary = supporting_ideas[0]
+            risks = primary.get("key_risks")
+            if isinstance(risks, list) and risks:
+                notes.append("Risks to monitor: " + "; ".join(str(item) for item in risks[:3]))
+        return {
+            "user_story": user_story,
+            "acceptance_criteria": acceptance,
+            "notes": notes or None,
+        }
+
+    if agent_id == "design-iteration":
+        feedback = _split_freeform_items(freeform)
+        if not feedback and isinstance(request.parent_output, dict):
+            previous_changes = request.parent_output.get("changelog")
+            if isinstance(previous_changes, list):
+                for change in previous_changes:
+                    if isinstance(change, dict):
+                        summary = change.get("change") or change.get("rationale")
+                        if summary:
+                            feedback.append(str(summary))
+        if not feedback:
+            feedback = ["Address learnings from the latest usability review."]
+        prior_design = request.parent_output if isinstance(request.parent_output, dict) else supporting.get("design-iteration")
+        current_state = ""
+        if isinstance(prior_design, dict):
+            wireframe = prior_design.get("updated_wireframe")
+            if isinstance(wireframe, dict):
+                current_state = str(wireframe.get("summary") or "")
+        if not current_state and supporting_ideas:
+            current_state = str(supporting_ideas[0].get("one_liner") or "")
+        design_goals = _extract_acceptance_list(supporting.get("story-refinement") or {})
+        return {
+            "feedback": feedback,
+            "current_state": current_state or feature or "",
+            "design_goals": design_goals or None,
+        }
+
+    if agent_id == "gtm-strategy":
+        convergence = supporting.get("convergence-hub")
+        summary = ""
+        if isinstance(convergence, dict):
+            summary = str(convergence.get("summary") or convergence.get("final_feature") or "")
+        if not summary and isinstance(request.parent_output, dict):
+            summary = str(request.parent_output.get("summary") or request.parent_output.get("final_feature") or "")
+        if not summary:
+            summary = feature or "New product direction awaiting launch."
+        audiences = _split_freeform_items(freeform)
+        if not audiences:
+            audiences = ["Students", "Internal stakeholders", "University buyers"]
+        guidance: List[str] = []
+        market = supporting.get("market-sizing")
+        if isinstance(market, dict):
+            numbers = market.get("numbers")
+            if isinstance(numbers, dict):
+                tam = numbers.get("tam")
+                if isinstance(tam, dict) and tam.get("value") is not None:
+                    guidance.append(f"Estimated TAM: {tam.get('value')}")
+        if supporting_ideas:
+            idea_name = supporting_ideas[0].get("name") or supporting_ideas[0].get("title")
+            if idea_name:
+                guidance.append(f"Lead concept: {idea_name}")
+        if freeform:
+            guidance.append(freeform)
+        return {
+            "feature_summary": summary,
+            "audiences": audiences,
+            "guidance": _unique_preserve_order(guidance) or None,
+        }
+
+    if agent_id == "release-notes":
+        updates = _split_freeform_items(freeform)
+        if not updates and isinstance(supporting.get("gtm-strategy"), dict):
+            phases = supporting["gtm-strategy"].get("launch_phases")
+            if isinstance(phases, list):
+                for phase in phases:
+                    if isinstance(phase, dict):
+                        activities = phase.get("activities")
+                        if isinstance(activities, list):
+                            updates.extend(str(item) for item in activities[:2])
+        if not updates:
+            updates = _collect_recent_updates()[:8]
+        upcoming: List[str] = []
+        if isinstance(supporting.get("gtm-strategy"), dict):
+            phases = supporting["gtm-strategy"].get("launch_phases")
+            if isinstance(phases, list) and len(phases) > 1:
+                for phase in phases[1:3]:
+                    if isinstance(phase, dict):
+                        title = str(phase.get("phase") or "").strip()
+                        activities = phase.get("activities")
+                        if isinstance(activities, list) and activities:
+                            upcoming.append(f"{title or 'Next phase'}: {', '.join(str(item) for item in activities[:2])}")
+                        elif title:
+                            upcoming.append(title)
+        return {
+            "updates": updates or [feature or "Document recent progress."],
+            "upcoming": [item for item in upcoming if item.strip()] or None,
+        }
+
+    if agent_id == "stakeholder-communication":
+        audience = ""
+        lowered = freeform.lower()
+        if "exec" in lowered:
+            audience = "executive"
+        elif "support" in lowered:
+            audience = "support"
+        elif "sales" in lowered:
+            audience = "sales"
+        elif "marketing" in lowered:
+            audience = "marketing"
+        highlights_text = freeform
+        if ":" in freeform and not audience:
+            prefix, remainder = freeform.split(":", 1)
+            if len(prefix.split()) <= 4:
+                audience = prefix.strip().lower()
+                highlights_text = remainder.strip()
+        highlights = _split_freeform_items(highlights_text)
+        if not highlights and isinstance(supporting.get("release-notes"), dict):
+            audience_summaries = supporting["release-notes"].get("audience_summaries")
+            if isinstance(audience_summaries, dict):
+                for value in audience_summaries.values():
+                    if isinstance(value, list):
+                        highlights.extend(str(item) for item in value[:2])
+        if not highlights:
+            highlights = _collect_recent_updates()[:3]
+        risks: List[str] = []
+        release_notes = supporting.get("release-notes")
+        if isinstance(release_notes, dict):
+            callouts = release_notes.get("callouts")
+            if isinstance(callouts, list):
+                risks.extend(str(item) for item in callouts[:3])
+        asks: List[str] = []
+        if "ask" in lowered or "need" in lowered:
+            asks = _split_freeform_items(highlights_text)
+        previous_update = supporting.get("stakeholder-communication")
+        if isinstance(previous_update, dict):
+            prev_asks = previous_update.get("asks")
+            if isinstance(prev_asks, list):
+                asks.extend(str(item) for item in prev_asks if str(item).strip())
+        if not audience:
+            audience = "internal stakeholders"
+        return {
+            "audience": audience,
+            "highlights": highlights or [feature or "Progress update"],
+            "risks": _unique_preserve_order(risks) or None,
+            "asks": _unique_preserve_order(asks) or None,
+            "tone": "Concise and confident.",
         }
 
     instructions = AGENT_DEFINITIONS[agent_id]["node"]["input_instructions"]
@@ -1026,6 +1557,393 @@ def _alignment_prompt(data: Dict[str, Any]) -> str:
     ).strip()
 
 
+def _story_refinement_prompt(data: Dict[str, Any]) -> str:
+    if "user_story" not in data:
+        raise HTTPException(status_code=400, detail="Field 'user_story' is required to refine a story.")
+
+    user_story = str(data["user_story"]).strip()
+    if not user_story:
+        raise HTTPException(status_code=400, detail="Field 'user_story' cannot be empty.")
+
+    notes = data.get("notes") or []
+    if isinstance(notes, str):
+        notes = [notes]
+    notes = [str(item).strip() for item in notes if str(item).strip()]
+    existing_acceptance = _extract_acceptance_list(data.get("existing_acceptance"))
+    context = str(data.get("feature_context") or "").strip()
+
+    notes_block = "\n        - " + "\n        - ".join(notes) if notes else "(none)"
+    acceptance_block = (
+        "\n        - " + "\n        - ".join(existing_acceptance)
+        if existing_acceptance
+        else "(none)"
+    )
+    context_block = context or "No additional context provided."
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist acting as a requirements lead.
+
+        Feature context:
+        {context_block}
+
+        Rough user story:
+        {user_story}
+
+        Existing acceptance criteria from previous drafts:
+        {acceptance_block}
+
+        Additional notes and edge cases to consider:
+        {notes_block}
+
+        Rewrite the story into a development-ready artifact and respond with VALID JSON including keys:
+          - refined_story: updated user story statement
+          - acceptance_criteria: array of concrete, testable criteria
+          - edge_cases: array describing edge cases or failure modes to confirm
+          - clarifying_questions: array of questions the team should resolve
+          - development_notes: array of guidance for implementation or sequencing
+
+        Keep the tone practical and specific.
+        """
+    ).strip()
+
+
+def _backlog_prioritization_prompt(data: Dict[str, Any]) -> str:
+    backlog_items = data.get("backlog_items")
+    if not isinstance(backlog_items, list) or not backlog_items:
+        raise HTTPException(status_code=400, detail="Field 'backlog_items' must include at least one backlog entry.")
+
+    guidance = str(data.get("guidance") or "").strip()
+    feature_context = str(data.get("feature_context") or "").strip()
+    serialized_backlog = json.dumps(backlog_items, indent=2)
+    guidance_block = guidance or "Prioritize with balanced impact, effort, and confidence."
+    context_block = feature_context or "No additional feature context provided."
+
+    return textwrap.dedent(
+        f"""
+        You are a product strategist prioritizing a delivery backlog.
+
+        Portfolio context:
+        {context_block}
+
+        Backlog items (JSON):
+        {serialized_backlog}
+
+        Prioritization guidance from the product manager:
+        {guidance_block}
+
+        Return VALID JSON ONLY as an array where each item contains:
+          - id
+          - title
+          - priority: one of Now, Next, Later
+          - impact: High, Medium, Low
+          - effort: High, Medium, Low
+          - confidence: number between 0 and 1
+          - rationale: short explanation
+          - next_step: concrete action to advance the item
+        """
+    ).strip()
+
+
+def _competitor_analysis_prompt(data: Dict[str, Any]) -> str:
+    notes = data.get("notes")
+    if isinstance(notes, str):
+        notes = [notes]
+    if not isinstance(notes, list) or not notes:
+        raise HTTPException(status_code=400, detail="Field 'notes' must include competitor observations.")
+
+    note_lines = [str(item).strip() for item in notes if str(item).strip()]
+    if not note_lines:
+        raise HTTPException(status_code=400, detail="Provide at least one competitor note to analyze.")
+    notes_block = "\n        - " + "\n        - ".join(note_lines)
+
+    feature_context = str(data.get("feature_context") or "").strip()
+    context_block = feature_context or "No specific product context provided."
+
+    return textwrap.dedent(
+        f"""
+        You are a market strategist structuring competitive research.
+
+        Product focus:
+        {context_block}
+
+        Raw competitor notes:
+        {notes_block}
+
+        Produce a VALID JSON object with keys:
+          - landscape_summary: paragraph describing the competitive landscape
+          - competitors: array where each item has name, strengths, weaknesses, differentiators
+          - market_gaps: array describing unmet needs or whitespace
+          - opportunities: array of moves our product could make
+        """
+    ).strip()
+
+
+def _industry_trends_prompt(data: Dict[str, Any]) -> str:
+    signals = data.get("signals")
+    if isinstance(signals, str):
+        signals = [signals]
+    if not isinstance(signals, list) or not signals:
+        raise HTTPException(status_code=400, detail="Field 'signals' must include trend observations.")
+
+    signal_lines = [str(item).strip() for item in signals if str(item).strip()]
+    if not signal_lines:
+        raise HTTPException(status_code=400, detail="Provide at least one signal to synthesize.")
+    signals_block = "\n        - " + "\n        - ".join(signal_lines)
+
+    feature_context = str(data.get("feature_context") or "").strip()
+    context_block = feature_context or "No specific product context provided."
+
+    return textwrap.dedent(
+        f"""
+        You are synthesizing industry and market trend signals.
+
+        Product focus:
+        {context_block}
+
+        Trend signals:
+        {signals_block}
+
+        Respond with VALID JSON containing:
+          - themes: array where each theme has name, summary, signals (array)
+          - risks: array of risks emerging from the trends
+          - opportunities: array of opportunities to pursue
+          - watch_signals: array of signals we should continue to monitor
+        """
+    ).strip()
+
+
+
+def _test_case_prompt(data: Dict[str, Any]) -> str:
+    if "user_story" not in data:
+        raise HTTPException(status_code=400, detail="Field 'user_story' is required to generate tests.")
+
+    user_story = str(data["user_story"]).strip()
+    if not user_story:
+        raise HTTPException(status_code=400, detail="Field 'user_story' cannot be empty.")
+
+    acceptance = _extract_acceptance_list(data.get("acceptance_criteria"))
+    if not acceptance:
+        raise HTTPException(status_code=400, detail="Provide at least one acceptance criterion to cover.")
+
+    notes = data.get("notes") or []
+    if isinstance(notes, str):
+        notes = [notes]
+    note_lines = [str(item).strip() for item in notes if str(item).strip()]
+    notes_block = (
+        "\n        - " + "\n        - ".join(note_lines)
+        if note_lines
+        else "(none)"
+    )
+    acceptance_block = "\n        - " + "\n        - ".join(acceptance)
+
+    return textwrap.dedent(
+        f"""
+        You are a QA lead creating comprehensive coverage.
+
+        User story:
+        {user_story}
+
+        Acceptance criteria to cover:
+        {acceptance_block}
+
+        Additional notes:
+        {notes_block}
+
+        Produce VALID JSON with keys:
+          - manual_tests: array of objects each with title, steps (array), expected
+          - gherkin_scenarios: array of Given/When/Then strings
+          - automation_candidates: array of tests suited for automation
+          - coverage_notes: sentence or short paragraph on remaining gaps
+        """
+    ).strip()
+
+
+
+def _design_iteration_prompt(data: Dict[str, Any]) -> str:
+    feedback = data.get("feedback")
+    if isinstance(feedback, str):
+        feedback = [feedback]
+    if not isinstance(feedback, list) or not feedback:
+        raise HTTPException(status_code=400, detail="Field 'feedback' must include observations to act on.")
+
+    goals = data.get("design_goals")
+    if isinstance(goals, str):
+        goals = [goals]
+    goals = [str(item).strip() for item in (goals or []) if str(item).strip()]
+
+    current_state = str(data.get("current_state") or "").strip()
+    feedback_lines = [str(item).strip() for item in feedback if str(item).strip()]
+    feedback_block = "\n        - " + "\n        - ".join(feedback_lines)
+    if not feedback_lines:
+        raise HTTPException(status_code=400, detail="Provide at least one feedback point to iterate on.")
+
+    goals_block = (
+        "\n        - " + "\n        - ".join(goals)
+        if goals
+        else "No explicit goals provided."
+    )
+    current_state_block = current_state or "No description of the current design provided."
+
+    return textwrap.dedent(
+        f"""
+        You are a product designer turning research feedback into the next wireframe iteration.
+
+        Current experience summary:
+        {current_state_block}
+
+        Feedback to address:
+        {feedback_block}
+
+        Design goals:
+        {goals_block}
+
+        Respond with VALID JSON containing:
+          - updated_wireframe: object with summary and key_sections (array)
+          - changelog: array of objects {{change, rationale}}
+          - open_questions: array of follow-up questions to validate
+          - next_steps: array of concrete actions for the design team
+        """
+    ).strip()
+
+
+def _gtm_strategy_prompt(data: Dict[str, Any]) -> str:
+    feature_summary = str(data.get("feature_summary") or "").strip()
+    if not feature_summary:
+        raise HTTPException(status_code=400, detail="Field 'feature_summary' is required for GTM planning.")
+
+    audiences = data.get("audiences")
+    if isinstance(audiences, str):
+        audiences = [audiences]
+    audience_list = [str(item).strip() for item in (audiences or []) if str(item).strip()]
+    if not audience_list:
+        audience_list = ["Primary buyers", "End-users", "Internal teams"]
+    audience_block = "\n        - " + "\n        - ".join(audience_list)
+
+    guidance = data.get("guidance")
+    if isinstance(guidance, list):
+        guidance = "\n".join(str(item) for item in guidance)
+    guidance_text = str(guidance or "Craft a phased launch plan grounded in personas and channels.").strip()
+
+    return textwrap.dedent(
+        f"""
+        You are a go-to-market strategist preparing a launch plan.
+
+        Product summary:
+        {feature_summary}
+
+        Target audiences:
+        {audience_block}
+
+        Additional guidance:
+        {guidance_text}
+
+        Produce VALID JSON with keys:
+          - positioning: short positioning statement
+          - personas: array where each persona has name and messaging
+          - channels: array describing channel strategies
+          - launch_phases: array where each phase has phase and activities (array)
+          - enablement_assets: array of deliverables required for launch
+        """
+    ).strip()
+
+
+def _release_notes_prompt(data: Dict[str, Any]) -> str:
+    updates = data.get("updates")
+    if isinstance(updates, str):
+        updates = [updates]
+    if not isinstance(updates, list) or not updates:
+        raise HTTPException(status_code=400, detail="Field 'updates' must include shipped changes.")
+
+    update_lines = [str(item).strip() for item in updates if str(item).strip()]
+    if not update_lines:
+        raise HTTPException(status_code=400, detail="Provide at least one update to document.")
+    updates_block = "\n        - " + "\n        - ".join(update_lines)
+
+    upcoming = data.get("upcoming")
+    if isinstance(upcoming, list):
+        upcoming_lines = [str(item).strip() for item in upcoming if str(item).strip()]
+        upcoming_block = (
+            "\n        - " + "\n        - ".join(upcoming_lines)
+            if upcoming_lines
+            else "None"
+        )
+    else:
+        upcoming_block = str(upcoming or "None").strip()
+
+    return textwrap.dedent(
+        f"""
+        You are drafting multi-audience release notes.
+
+        Completed updates:
+        {updates_block}
+
+        Upcoming items or reminders:
+        {upcoming_block}
+
+        Respond with VALID JSON including:
+          - audience_summaries: object with keys end_users, support, technical (each array of bullets)
+          - callouts: array of important highlights or risks
+          - next_actions: array of follow-up actions (e.g., docs, announcements)
+        """
+    ).strip()
+
+
+
+def _stakeholder_prompt(data: Dict[str, Any]) -> str:
+    audience = str(data.get("audience") or "").strip()
+    if not audience:
+        raise HTTPException(status_code=400, detail="Field 'audience' is required for stakeholder updates.")
+
+    highlights = data.get("highlights")
+    if isinstance(highlights, str):
+        highlights = [highlights]
+    highlight_lines = [str(item).strip() for item in (highlights or []) if str(item).strip()]
+    if not highlight_lines:
+        raise HTTPException(status_code=400, detail="Provide at least one highlight to share.")
+    highlights_block = "\n        - " + "\n        - ".join(highlight_lines)
+
+    risks = data.get("risks")
+    if isinstance(risks, str):
+        risks = [risks]
+    risk_lines = [str(item).strip() for item in (risks or []) if str(item).strip()]
+    risks_block = "\n        - " + "\n        - ".join(risk_lines) if risk_lines else "None"
+
+    asks = data.get("asks")
+    if isinstance(asks, str):
+        asks = [asks]
+    ask_lines = [str(item).strip() for item in (asks or []) if str(item).strip()]
+    asks_block = "\n        - " + "\n        - ".join(ask_lines) if ask_lines else "None"
+
+    tone = str(data.get("tone") or "Concise and confident.").strip()
+
+    return textwrap.dedent(
+        f"""
+        You are preparing a stakeholder communication for {audience}.
+
+        Highlights:
+        {highlights_block}
+
+        Risks or watch items:
+        {risks_block}
+
+        Asks / decisions needed:
+        {asks_block}
+
+        Desired tone:
+        {tone}
+
+        Respond with VALID JSON including:
+          - audience: restate the intended audience
+          - headline: compelling headline or subject line
+          - status_bullets: array of bullet points to include
+          - risks: array of risks to call out (may be empty)
+          - asks: array of requests or decisions needed (may be empty)
+        """
+    ).strip()
+
+
+
 def _convergence_prompt(data: Dict[str, Any]) -> str:
     if "feature" not in data or "agent_outputs" not in data:
         raise HTTPException(status_code=400, detail="Fields 'feature' and 'agent_outputs' are required to converge insights.")
@@ -1068,6 +1986,15 @@ PROMPT_BUILDERS: Dict[str, AgentPromptBuilder] = {
     "market-sizing": _market_prompt,
     "scenario-planning": _scenario_prompt,
     "alignment-mapper": _alignment_prompt,
+    "story-refinement": _story_refinement_prompt,
+    "backlog-prioritization": _backlog_prioritization_prompt,
+    "competitor-analysis": _competitor_analysis_prompt,
+    "industry-trends": _industry_trends_prompt,
+    "test-case-generator": _test_case_prompt,
+    "design-iteration": _design_iteration_prompt,
+    "gtm-strategy": _gtm_strategy_prompt,
+    "release-notes": _release_notes_prompt,
+    "stakeholder-communication": _stakeholder_prompt,
     "convergence-hub": _convergence_prompt,
 }
 
@@ -1113,6 +2040,71 @@ def _choose_primary_idea(ideas: List[Dict[str, Any]]) -> Dict[str, Any]:
         return ideas[0]
     fallback = AGENT_DEFINITIONS["brainstorm"]["fallback"][0]
     return fallback
+
+
+def _collect_backlog_items(limit: int = 12) -> List[Dict[str, Any]]:
+    records = _load_feature_records()
+    sorted_records = sorted(
+        records,
+        key=lambda item: str(item.get("updated_at") or item.get("created_at") or ""),
+        reverse=True,
+    )
+    snapshot: List[Dict[str, Any]] = []
+    for record in sorted_records:
+        title = str(record.get("title") or "Untitled feature").strip() or "Untitled feature"
+        description = str(record.get("description") or "").strip()
+        identifier = str(record.get("id") or "").strip() or uuid.uuid4().hex
+        status_overrides = record.get("status_overrides")
+        status_summary: Dict[str, int] = {}
+        if isinstance(status_overrides, dict):
+            for override in status_overrides.values():
+                if isinstance(override, dict):
+                    status = str(override.get("status") or "").strip().lower()
+                    if status:
+                        status_summary[status] = status_summary.get(status, 0) + 1
+        agent_results = record.get("agent_results")
+        recent_agents: List[str] = []
+        if isinstance(agent_results, dict):
+            recent_agents = list(agent_results.keys())[:6]
+        snapshot.append(
+            {
+                "id": identifier,
+                "title": title,
+                "description": description,
+                "status_summary": status_summary or None,
+                "recent_agents": recent_agents or None,
+                "updated_at": record.get("updated_at") or record.get("created_at"),
+            }
+        )
+        if len(snapshot) >= limit:
+            break
+    return snapshot
+
+
+def _collect_recent_updates(limit: int = 12) -> List[str]:
+    updates: List[str] = []
+    for record in _load_feature_records():
+        title = str(record.get("title") or "Unnamed feature").strip()
+        description = str(record.get("description") or "").strip()
+        if description and title:
+            updates.append(f"{title}: {description}")
+        elif title:
+            updates.append(title)
+        elif description:
+            updates.append(description)
+        if len(updates) >= limit:
+            break
+    return updates
+
+
+def _extract_acceptance_list(source: Any) -> List[str]:
+    if isinstance(source, dict):
+        raw = source.get("acceptance_criteria") or source.get("acceptanceCriteria")
+        if isinstance(raw, list):
+            return [str(item).strip() for item in raw if str(item).strip()]
+    if isinstance(source, list):
+        return [str(item).strip() for item in source if str(item).strip()]
+    return []
 
 
 def _format_market_context(feature: str, idea: Dict[str, Any]) -> str:

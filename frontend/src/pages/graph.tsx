@@ -6,6 +6,7 @@ import {
     applyEdgeChanges,
     applyNodeChanges,
     Controls,
+    useViewport,
     type Connection,
     type Edge,
     type EdgeChange,
@@ -116,6 +117,116 @@ type PipelineContext = {
     customerNeeds: string[];
     businessGoals: string[];
 };
+
+type WorkflowLane = {
+    id: string;
+    label: string;
+    bounds: { x: number; y: number; width: number; height: number };
+    accent: string;
+    grid: string;
+    labelColor: string;
+};
+
+const WORKFLOW_LANES: WorkflowLane[] = [
+    {
+        id: "project-ideation",
+        label: "Project & Ideation",
+        bounds: { x: -820, y: -280, width: 380, height: 820 },
+        accent: "rgba(34, 197, 164, 0.36)",
+        grid: "rgba(34, 197, 164, 0.14)",
+        labelColor: "rgba(209, 250, 229, 0.9)",
+    },
+    {
+        id: "requirements-development",
+        label: "Requirements & Development",
+        bounds: { x: -320, y: -280, width: 360, height: 820 },
+        accent: "rgba(125, 211, 252, 0.28)",
+        grid: "rgba(125, 211, 252, 0.12)",
+        labelColor: "rgba(224, 242, 254, 0.9)",
+    },
+    {
+        id: "customer-market-research",
+        label: "Customer & Market Research",
+        bounds: { x: 120, y: -280, width: 360, height: 820 },
+        accent: "rgba(250, 204, 21, 0.28)",
+        grid: "rgba(250, 204, 21, 0.12)",
+        labelColor: "rgba(254, 249, 195, 0.9)",
+    },
+    {
+        id: "prototyping-testing",
+        label: "Prototyping & Testing",
+        bounds: { x: 560, y: -280, width: 360, height: 820 },
+        accent: "rgba(196, 181, 253, 0.3)",
+        grid: "rgba(196, 181, 253, 0.12)",
+        labelColor: "rgba(237, 233, 254, 0.9)",
+    },
+    {
+        id: "go-to-market",
+        label: "Go-to-Market Execution",
+        bounds: { x: 1000, y: -280, width: 420, height: 820 },
+        accent: "rgba(253, 164, 175, 0.28)",
+        grid: "rgba(253, 164, 175, 0.12)",
+        labelColor: "rgba(255, 228, 230, 0.9)",
+    },
+];
+
+function WorkflowLanesOverlay() {
+    const { x, y, zoom } = useViewport();
+
+    return (
+        <div
+            style={{
+                position: "absolute",
+                inset: 0,
+                pointerEvents: "none",
+                zIndex: 1,
+            }}
+        >
+            {WORKFLOW_LANES.map((lane) => {
+                const left = lane.bounds.x * zoom + x;
+                const top = lane.bounds.y * zoom + y;
+                const width = lane.bounds.width * zoom;
+                const height = lane.bounds.height * zoom;
+                const offset = Math.max(16 * zoom, 10);
+                const fontSize = Math.max(12 * zoom, 9);
+                const letterSpacing = `${Math.max(0.08, 0.12 * zoom)}em`;
+
+                return (
+                    <div
+                        key={lane.id}
+                        style={{
+                            position: "absolute",
+                            left,
+                            top,
+                            width,
+                            height,
+                            borderRadius: 20,
+                            border: `1px solid ${lane.accent}`,
+                            backgroundImage: `repeating-linear-gradient(0deg, transparent, transparent 28px, ${lane.grid} 29px), repeating-linear-gradient(90deg, transparent, transparent 28px, ${lane.grid} 29px)`,
+                            boxShadow: `0 0 30px ${lane.grid}`,
+                            backdropFilter: "blur(0.5px)",
+                        }}
+                    >
+                        <div
+                            style={{
+                                position: "absolute",
+                                left: offset,
+                                top: offset,
+                                fontSize,
+                                fontWeight: 600,
+                                textTransform: "uppercase",
+                                letterSpacing,
+                                color: lane.labelColor,
+                            }}
+                        >
+                            {lane.label}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
 
 const CORE_AGENT_IDS = [
     "brainstorm",
@@ -927,6 +1038,7 @@ export default function GraphPage() {
                 nodeTypes={{ custom: CustomNode }}
             >
                 <XYCavernBackground seed="graph-cavern" />
+                <WorkflowLanesOverlay />
                 <Controls />
                 <div className="absolute top-6 left-6 z-10 w-[420px] max-w-md space-y-3 rounded-lg border border-border bg-card/90 p-4 shadow-lg">
                     <div className="space-y-1">
