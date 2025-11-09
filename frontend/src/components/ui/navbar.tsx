@@ -16,7 +16,31 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import Logo from "@/assets/logo";
-import { DollarSignIcon, FeatherIcon, HomeIcon, InfoIcon } from "lucide-react";
+import {
+    DollarSignIcon,
+    FeatherIcon,
+    GitGraphIcon,
+    HomeIcon,
+    InfoIcon,
+    KeyIcon,
+    UserIcon,
+    XIcon,
+} from "lucide-react";
+import {
+    Dialog,
+    DialogTrigger,
+    DialogContent,
+    DialogFooter,
+    DialogClose,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { LoginForm } from "@/components/ui/loginforms";
+import { DialogDescription } from "@radix-ui/react-dialog";
+import { useNavigate } from "react-router-dom";
+import SignInForm from "./signinforms";
+import { Tabs } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@radix-ui/react-tabs";
 
 // Hamburger icon component
 const HamburgerIcon = ({
@@ -74,22 +98,17 @@ export interface Navbar01Props extends React.HTMLAttributes<HTMLElement> {
 // Default navigation links
 const defaultNavigationLinks: Navbar01NavLink[] = [
     {
-        href: "#",
+        href: "/",
         label: "Home",
         active: true,
         logo: <HomeIcon className="h-5 w-5" />,
     },
     {
-        href: "#features",
-        label: "Features",
-        logo: <FeatherIcon className="h-5 w-5" />,
+        href: "/graph",
+        label: "Graph",
+        active: false,
+        logo: <GitGraphIcon className="h-5 w-5" />,
     },
-    {
-        href: "#pricing",
-        label: "Pricing",
-        logo: <DollarSignIcon className="h-5 w-5" />,
-    },
-    { href: "#about", label: "About", logo: <InfoIcon className="h-5 w-5" /> },
 ];
 
 export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
@@ -111,6 +130,8 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
     ) => {
         const [isMobile, setIsMobile] = useState(false);
         const containerRef = useRef<HTMLElement>(null);
+        const navigate = useNavigate();
+        const [useSignIn, setUseSignIn] = useState(true);
 
         useEffect(() => {
             const checkWidth = () => {
@@ -182,9 +203,22 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
                                                         className="w-full"
                                                     >
                                                         <button
-                                                            onClick={(e) =>
-                                                                e.preventDefault()
-                                                            }
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                navigate(
+                                                                    link.href
+                                                                );
+                                                                navigationLinks.forEach(
+                                                                    (
+                                                                        navLink
+                                                                    ) => {
+                                                                        navLink.active =
+                                                                            false;
+                                                                    }
+                                                                );
+                                                                navigationLinks[0].active =
+                                                                    true;
+                                                            }}
                                                             className={cn(
                                                                 "flex w-full items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer no-underline",
                                                                 link.active
@@ -205,7 +239,10 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
                         {/* Main nav */}
                         <div className="flex items-center gap-6">
                             <button
-                                onClick={(e) => e.preventDefault()}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    navigate("/");
+                                }}
                                 className="flex items-center justify-center space-x-2 text-primary hover:text-primary/90 transition-colors cursor-pointer"
                             >
                                 <div className="text-2xl">{logo}</div>
@@ -217,9 +254,22 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
                                         {navigationLinks.map((link, index) => (
                                             <NavigationMenuItem key={index}>
                                                 <button
-                                                    onClick={(e) =>
-                                                        e.preventDefault()
-                                                    }
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        navigate(link.href);
+                                                        link.active = true;
+                                                        navigationLinks.forEach(
+                                                            (navLink) => {
+                                                                if (
+                                                                    navLink.href !==
+                                                                    link.href
+                                                                ) {
+                                                                    navLink.active =
+                                                                        false;
+                                                                }
+                                                            }
+                                                        );
+                                                    }}
                                                     className={cn(
                                                         "group inline-flex h-9 w-max items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 cursor-pointer no-underline",
                                                         link.active
@@ -241,17 +291,56 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
                     </div>
                     {/* Right side */}
                     <div className="flex items-center gap-3">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-                            onClick={(e) => {
-                                e.preventDefault();
-                                if (onSignInClick) onSignInClick();
-                            }}
-                        >
-                            {signInText}
-                        </Button>
+                        <Dialog>
+                            <DialogTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+                                    onClick={() => {
+                                        setUseSignIn(true);
+                                    }}
+                                >
+                                    <KeyIcon className="mr-2" />
+                                    {signInText}
+                                </Button>
+                            </DialogTrigger>
+
+                            <DialogContent>
+                                <DialogHeader className="text-white">
+                                    {(useSignIn && (
+                                        <DialogTitle>Sign In</DialogTitle>
+                                    )) || <DialogTitle>Register</DialogTitle>}
+                                </DialogHeader>
+                                <DialogDescription>
+                                    <Tabs defaultValue="login" className="mb-4">
+                                        <TabsList className="flex flex-row gap-x-2 text-foreground border-border">
+                                            <TabsTrigger value="login">
+                                                Login
+                                            </TabsTrigger>
+                                            <TabsTrigger value="signin">
+                                                Sign Up
+                                            </TabsTrigger>
+                                        </TabsList>
+                                        <TabsContent value="login">
+                                            <LoginForm />
+                                        </TabsContent>
+                                        <TabsContent value="signin">
+                                            <SignInForm />
+                                        </TabsContent>
+                                    </Tabs>
+                                </DialogDescription>
+                                <DialogFooter>
+                                    <DialogClose asChild>
+                                        <Button variant="destructive">
+                                            <XIcon className="mr-2" />
+                                            Close
+                                        </Button>
+                                    </DialogClose>
+                                </DialogFooter>
+                            </DialogContent>
+                        </Dialog>
+
                         <Button
                             size="sm"
                             className="text-sm font-medium px-4 h-9 rounded-md shadow-sm"
@@ -260,6 +349,7 @@ export const Navbar01 = React.forwardRef<HTMLElement, Navbar01Props>(
                                 if (onCtaClick) onCtaClick();
                             }}
                         >
+                            <UserIcon className="mr-2" />
                             {ctaText}
                         </Button>
                     </div>
