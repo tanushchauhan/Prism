@@ -20,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
         <Auth0Provider
             domain={domain || ""}
             clientId={clientId || ""}
-            authorizationParams={{ redirect_uri: "https://www.google.com" }}
+            authorizationParams={{ redirect_uri: window.location.origin }}
         >
             <App />
         </Auth0Provider>
