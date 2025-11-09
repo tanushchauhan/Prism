@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
     ReactFlow,
     addEdge,
@@ -80,6 +81,13 @@ type ConvergeResponse = {
     summary: AgentQueryResponse;
 };
 
+type FeatureRecord = {
+    id: string;
+    title: string;
+    description: string;
+    created_at: string;
+};
+
 type PipelineContext = {
     uncertainties: string[];
     customerNeeds: string[];
@@ -98,6 +106,8 @@ const CONVERGENCE_AGENT_ID = "convergence-hub" as const;
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 export default function GraphPage() {
+    const [searchParams] = useSearchParams();
+    const featureId = searchParams.get("featureId");
     const [catalogNodes, setCatalogNodes] = useState<AgentNodeResponse[]>([]);
     const [catalogEdges, setCatalogEdges] = useState<AgentEdgeResponse[]>([]);
     const [nodes, setNodes] = useState<Node[]>([]);
@@ -108,6 +118,19 @@ export default function GraphPage() {
     const [branchLoading, setBranchLoading] = useState<BranchLoadingMap>({});
     const [featurePrompt, setFeaturePrompt] = useState("");
     const [activeFeature, setActiveFeature] = useState("");
+    const [selectedFeature, setSelectedFeature] = useState<FeatureRecord | null>(null);
+    const [isFeatureLoading, setIsFeatureLoading] = useState(false);
+    const [featureError, setFeatureError] = useState<string | null>(null);
+    const selectedFeatureCreatedAt = useMemo(() => {
+        if (!selectedFeature) {
+            return "";
+        }
+        const createdDate = new Date(selectedFeature.created_at);
+        if (Number.isNaN(createdDate.getTime())) {
+            return selectedFeature.created_at;
+        }
+        return createdDate.toLocaleString();
+    }, [selectedFeature]);
     const [pipelineLoading, setPipelineLoading] = useState(false);
     const [convergeLoading, setConvergeLoading] = useState(false);
     const [pipelineContext, setPipelineContext] = useState<PipelineContext>({
@@ -119,6 +142,77 @@ export default function GraphPage() {
     const [statusOverrides, setStatusOverrides] = useState<
         Record<string, { status: NodeStatus; nodeType: AgentNodeResponse["node_type"] }>
     >({});
+
+    useEffect(() => {
+        if (!featureId) {
+            setSelectedFeature(null);
+            setFeatureError(null);
+            setIsFeatureLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        const fetchFeature = async () => {
+            setIsFeatureLoading(true);
+            setFeatureError(null);
+            try {
+                const response = await fetch(`${API_BASE_URL}/v1/features/${featureId}`);
+                if (!response.ok) {
+                    throw new Error(`Failed to load feature: ${response.status}`);
+                }
+                const data: FeatureRecord = await response.json();
+                if (!cancelled) {
+                    setSelectedFeature(data);
+                }
+            } catch (error) {
+                console.error("Failed to fetch feature", error);
+                if (!cancelled) {
+                    setSelectedFeature(null);
+                    setFeatureError("We couldn’t load that feature. You can still craft a new prompt below.");
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsFeatureLoading(false);
+                }
+            }
+        };
+
+        fetchFeature();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [featureId]);
+
+    useEffect(() => {
+        if (!selectedFeature) {
+            return;
+        }
+
+        setFeaturePrompt(selectedFeature.description);
+        setActiveFeature(selectedFeature.description);
+        setPipelineContext({ uncertainties: [], customerNeeds: [], businessGoals: [] });
+        setPipelineLoading(false);
+        setConvergeLoading(false);
+        setAgentResults({});
+        setAgentLoading({});
+        setAgentBranches({});
+        setBranchLoading({});
+        setResultCounts({});
+        setStatusOverrides({});
+        setNodes((current) =>
+            current.filter((node) => {
+                const data = node.data as { isDynamic?: boolean } | undefined;
+                return !data?.isDynamic;
+            })
+        );
+        setEdges((current) =>
+            current.filter((edge) => {
+                const data = edge.data as { isDynamic?: boolean } | undefined;
+                return !data?.isDynamic;
+            })
+        );
+    }, [selectedFeature]);
 
     const onNodesChange = useCallback(
         (changes: NodeChange[]) =>
@@ -626,6 +720,30 @@ export default function GraphPage() {
                             Start with a feature problem statement, then run it through each agent and converge when ready.
                         </div>
                     </div>
+                    {isFeatureLoading && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Loading saved feature…</span>
+                        </div>
+                    )}
+                    {featureError && (
+                        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+                            {featureError}
+                        </div>
+                    )}
+                    {selectedFeature && !featureError && (
+                        <div className="space-y-1 rounded-md border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+                            <div className="flex items-center justify-between text-sm text-foreground">
+                                <span className="font-semibold">{selectedFeature.title}</span>
+                                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                    {selectedFeatureCreatedAt}
+                                </span>
+                            </div>
+                            <div className="line-clamp-3 text-xs text-muted-foreground/80">
+                                {selectedFeature.description}
+                            </div>
+                        </div>
+                    )}
                     <Textarea
                         value={featurePrompt}
                         onChange={(event) => setFeaturePrompt(event.target.value)}
@@ -652,11 +770,18 @@ export default function GraphPage() {
                             <span>Converge Branches</span>
                         </Button>
                     </div>
-                    {activeFeature && (
+                    {(activeFeature || selectedFeature) && (
                         <div className="space-y-2 rounded-md border border-border/60 bg-muted/40 p-3 text-xs text-muted-foreground">
-                            <div>
-                                <span className="font-semibold text-foreground">Active feature:</span> {activeFeature}
-                            </div>
+                            {selectedFeature && (
+                                <div>
+                                    <span className="font-semibold text-foreground">Feature name:</span> {selectedFeature.title}
+                                </div>
+                            )}
+                            {activeFeature && (
+                                <div>
+                                    <span className="font-semibold text-foreground">Active prompt:</span> {activeFeature}
+                                </div>
+                            )}
                             <div>
                                 <span className="font-semibold text-foreground">Derived uncertainties:</span>{" "}
                                 {pipelineContext.uncertainties.length
@@ -686,9 +811,9 @@ export default function GraphPage() {
                                 <ArrowUpIcon className="font-bold" />
                             </Button>
                         </div>
-                        {activeFeature && (
+                        {(selectedFeature || activeFeature) && (
                             <div className="flex justify-end text-xs text-muted-foreground">
-                                Active feature: {activeFeature}
+                                Active feature: {selectedFeature?.title ?? activeFeature}
                             </div>
                         )}
                         <div className="flex justify-end text-xs text-muted-foreground">

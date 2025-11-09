@@ -2,6 +2,8 @@ import json
 import os
 import re
 import textwrap
+import uuid
+from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
@@ -17,6 +19,11 @@ API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.co
 API_KEY = os.getenv("NVIDIA_API_KEY")
 
 SYSTEM_PROMPT = "You are a product strategist. Always respond with valid JSON."
+
+FEATURE_STORE_PATH = os.getenv(
+    "FEATURE_STORE_PATH",
+    os.path.join(os.path.dirname(__file__), "data", "features.json"),
+)
 
 
 class AgentQueryRequest(BaseModel):
@@ -96,6 +103,18 @@ class BranchConvergeRequest(BaseModel):
 
 
 AgentPromptBuilder = Callable[[Dict[str, Any]], str]
+
+
+class FeatureCreateRequest(BaseModel):
+    title: str
+    description: str
+
+
+class FeatureResponse(BaseModel):
+    id: str
+    title: str
+    description: str
+    created_at: str
 
 
 AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
@@ -422,6 +441,45 @@ def _infer_count_from_text(text: str, default: int = 6) -> int:
         except ValueError:  # pragma: no cover - defensive
             return default
     return default
+
+
+def _ensure_feature_store() -> None:
+    directory = os.path.dirname(FEATURE_STORE_PATH)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    if not os.path.exists(FEATURE_STORE_PATH):
+        with open(FEATURE_STORE_PATH, "w", encoding="utf-8") as handle:
+            json.dump({"features": []}, handle)
+
+
+def _load_feature_records() -> List[Dict[str, Any]]:
+    _ensure_feature_store()
+    try:
+        with open(FEATURE_STORE_PATH, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (json.JSONDecodeError, FileNotFoundError):
+        payload = {}
+
+    records = payload.get("features") if isinstance(payload, dict) else []
+    if isinstance(records, list):
+        return [record for record in records if isinstance(record, dict)]
+    return []
+
+
+def _dump_feature_records(records: List[Dict[str, Any]]) -> None:
+    _ensure_feature_store()
+    with open(FEATURE_STORE_PATH, "w", encoding="utf-8") as handle:
+        json.dump({"features": records}, handle, indent=2)
+
+
+def _coerce_feature(record: Dict[str, Any]) -> FeatureResponse:
+    title = str(record.get("title") or "Unnamed feature").strip()
+    description = str(record.get("description") or "").strip()
+    if not description:
+        description = title
+    created_at = str(record.get("created_at") or datetime.utcnow().isoformat() + "Z")
+    identifier = str(record.get("id") or uuid.uuid4().hex)
+    return FeatureResponse(id=identifier, title=title, description=description, created_at=created_at)
 
 
 def _choose_ideas_from_support(support: Any) -> List[Dict[str, Any]]:
@@ -1102,6 +1160,51 @@ def converge_agents(payload: ConvergeRequest) -> ConvergeResponse:
 @app.post("/v1/agents/branch-converge", response_model=AgentQueryResponse)
 def converge_agent_branches(payload: BranchConvergeRequest) -> AgentQueryResponse:
     return _execute_branch_convergence(payload)
+
+
+@app.get("/v1/features", response_model=List[FeatureResponse])
+def list_features() -> List[FeatureResponse]:
+    records = [_coerce_feature(record) for record in _load_feature_records()]
+    return sorted(records, key=lambda item: item.created_at, reverse=True)
+
+
+@app.post("/v1/features", response_model=FeatureResponse)
+def create_feature(payload: FeatureCreateRequest) -> FeatureResponse:
+    title = payload.title.strip()
+    description = payload.description.strip()
+
+    if not title:
+        raise HTTPException(status_code=400, detail="Field 'title' cannot be empty.")
+    if not description:
+        raise HTTPException(status_code=400, detail="Field 'description' cannot be empty.")
+
+    records = _load_feature_records()
+    created_at = datetime.utcnow().isoformat() + "Z"
+    feature_id = uuid.uuid4().hex
+    record = {
+        "id": feature_id,
+        "title": title,
+        "description": description,
+        "created_at": created_at,
+    }
+    records.append(record)
+    _dump_feature_records(records)
+    return _coerce_feature(record)
+
+
+@app.get("/v1/features/{feature_id}", response_model=FeatureResponse)
+def get_feature(feature_id: str) -> FeatureResponse:
+    records = _load_feature_records()
+    for index, record in enumerate(records):
+        if str(record.get("id")) == feature_id:
+            normalized = _coerce_feature(record)
+            snapshot = normalized.dict()
+            if record != snapshot:
+                records[index] = snapshot
+                _dump_feature_records(records)
+            return normalized
+
+    raise HTTPException(status_code=404, detail="Feature not found")
 
 
 @app.get("/health")

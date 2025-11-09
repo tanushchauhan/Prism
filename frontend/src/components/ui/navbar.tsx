@@ -104,6 +104,12 @@ const defaultNavigationLinks: Navbar01NavLink[] = [
         logo: <HomeIcon className="h-5 w-5" />,
     },
     {
+        href: "/feature-dashboard",
+        label: "Features",
+        active: false,
+        logo: <FeatherIcon className="h-5 w-5" />,
+    },
+    {
         href: "/graph",
         label: "Graph",
         active: false,
