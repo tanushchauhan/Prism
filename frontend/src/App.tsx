@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Hero } from "./pages/hero";
 import GraphPage from "./pages/graph";
 import { DefaultLayout } from "./layouts/defaultlayout";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
 
 function App() {
     return (
@@ -11,7 +12,14 @@ function App() {
                 <DefaultLayout>
                     <Routes>
                         <Route path="/" element={<Hero />} />
-                        <Route path="/graph" element={<GraphPage />} />
+                        <Route
+                            path="/graph"
+                            element={
+                                <ProtectedRoute>
+                                    <GraphPage />
+                                </ProtectedRoute>
+                            }
+                        />
                     </Routes>
                 </DefaultLayout>
             </BrowserRouter>

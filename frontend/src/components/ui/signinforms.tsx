@@ -14,11 +14,23 @@ import {
     FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useAuth0 } from "@auth0/auth0-react";
 
 export function SignInForm({
     className,
     ...props
 }: React.ComponentProps<"div">) {
+    const { loginWithRedirect } = useAuth0();
+
+    const onSubmit: React.FormEventHandler<HTMLFormElement> = async (e) => {
+        e.preventDefault();
+        try {
+            await loginWithRedirect();
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
     return (
         <div className={cn("flex flex-col gap-6", className)} {...props}>
             <Card>
@@ -29,7 +41,7 @@ export function SignInForm({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form>
+                    <form onSubmit={onSubmit}>
                         <FieldGroup>
                             <Field>
                                 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -56,7 +68,17 @@ export function SignInForm({
                             </Field>
                             <Field>
                                 <Button type="submit">Sign In</Button>
-                                <Button variant="outline" type="button">
+                                <Button
+                                    variant="outline"
+                                    type="button"
+                                    onClick={() =>
+                                        loginWithRedirect({
+                                            authorizationParams: {
+                                                connection: "google-oauth2",
+                                            },
+                                        })
+                                    }
+                                >
                                     Sign in with Google
                                 </Button>
                                 <FieldDescription className="text-center">

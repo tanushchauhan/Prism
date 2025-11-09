@@ -15,11 +15,23 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ChromiumIcon } from "lucide-react";
+import { useAuth0 } from "@auth0/auth0-react";
 
 export function LoginForm({
     className,
     ...props
 }: React.ComponentProps<"div">) {
+    const { loginWithRedirect } = useAuth0();
+
+    const onSubmit: React.FormEventHandler<HTMLFormElement> = async (e) => {
+        e.preventDefault();
+        try {
+            await loginWithRedirect();
+        } catch (err) {
+            console.error("loginWithRedirect failed:", err);
+        }
+    };
+
     return (
         <div className={cn("flex flex-col gap-6", className)} {...props}>
             <Card>
@@ -30,7 +42,7 @@ export function LoginForm({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form>
+                    <form onSubmit={onSubmit}>
                         <FieldGroup>
                             <Field>
                                 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -63,7 +75,17 @@ export function LoginForm({
                             </Field>
                             <Field>
                                 <Button type="submit">Login</Button>
-                                <Button variant="ghost" type="button">
+                                <Button
+                                    variant="ghost"
+                                    type="button"
+                                    onClick={() =>
+                                        loginWithRedirect({
+                                            authorizationParams: {
+                                                connection: "google-oauth2",
+                                            },
+                                        })
+                                    }
+                                >
                                     <ChromiumIcon className="mr-2" />
                                     Login with Google
                                 </Button>
