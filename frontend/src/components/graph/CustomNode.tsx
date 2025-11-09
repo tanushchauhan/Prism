@@ -31,6 +31,7 @@ type CustomNodeData = {
     workflow: string;
     focus: string;
     nodeType: string;
+    status?: "approved" | "needs work" | "not approved";
     agentId: string;
     onSend?: (agentId: string, prompt: string) => Promise<void> | void;
     result?: {
@@ -116,6 +117,7 @@ export default function CustomNode({ data }: CustomNodeProps) {
     const {
         label = "",
         nodeType = "default",
+        status,
         description,
         workflow,
         focus,
@@ -136,6 +138,26 @@ export default function CustomNode({ data }: CustomNodeProps) {
     const [message, setMessage] = useState("");
 
     const size = 140;
+    const NODE_TYPE_STATUS_MAP: Record<string, CustomNodeData["status"]> = {
+        conquered: "approved",
+        undiscovered: "needs work",
+        island: "not approved",
+    };
+    const derivedStatus = status ?? NODE_TYPE_STATUS_MAP[nodeType];
+    const statusStyles: Record<NonNullable<CustomNodeData["status"]>, string> = {
+        approved:
+            "bg-emerald-500/15 text-emerald-200 border border-emerald-400/40 shadow-[0_0_12px_rgba(16,185,129,0.25)]",
+        "needs work":
+            "bg-amber-500/15 text-amber-200 border border-amber-400/40 shadow-[0_0_12px_rgba(251,191,36,0.25)]",
+        "not approved":
+            "bg-rose-500/15 text-rose-200 border border-rose-400/40 shadow-[0_0_12px_rgba(244,63,94,0.25)]",
+    };
+    const statusLabel = derivedStatus
+        ? derivedStatus
+              .split(" ")
+              .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+              .join(" ")
+        : undefined;
     const displayLabel = titleOverride ?? label;
     const formattedOutput = useMemo(() => {
         if (!result) {
@@ -204,7 +226,7 @@ export default function CustomNode({ data }: CustomNodeProps) {
                                 onMouseLeave={() => setHovered(false)}
                                 style={{
                                     width: 140,
-                                    height: 92,
+                                    height: size,
                                     borderRadius: 12,
                                     background: "transparent",
                                     display: "flex",
@@ -345,6 +367,16 @@ export default function CustomNode({ data }: CustomNodeProps) {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {derivedStatus && statusLabel && (
+                <div className="mt-2">
+                    <span
+                        className={`inline-flex items-center justify-center rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusStyles[derivedStatus]}`}
+                    >
+                        {statusLabel}
+                    </span>
+                </div>
+            )}
 
             <div className="text-sm font-medium text-center mt-2 text-foreground">
                 {displayLabel}

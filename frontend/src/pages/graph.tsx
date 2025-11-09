@@ -21,6 +21,14 @@ import { ArrowUpIcon, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
+const NODE_TYPE_STATUS_MAP = {
+    conquered: "approved",
+    undiscovered: "needs work",
+    island: "not approved",
+} as const;
+
+type NodeStatus = (typeof NODE_TYPE_STATUS_MAP)[keyof typeof NODE_TYPE_STATUS_MAP];
+
 type AgentNodeResponse = {
     id: string;
     label: string;
@@ -31,6 +39,7 @@ type AgentNodeResponse = {
     position: { x: number; y: number };
     input_instructions: string;
     input_example: Record<string, unknown>;
+    status?: NodeStatus;
 };
 
 type AgentEdgeResponse = {
@@ -139,6 +148,13 @@ export default function GraphPage() {
         }
     }, []);
 
+    const resolveStatus = useCallback(
+        (nodeType: AgentNodeResponse["node_type"]): NodeStatus | undefined => {
+            return NODE_TYPE_STATUS_MAP[nodeType as keyof typeof NODE_TYPE_STATUS_MAP];
+        },
+        []
+    );
+
     const addResultToGraph = useCallback(
         (response: AgentQueryResponse, options?: { title?: string; trackBranch?: boolean }) => {
             const base = catalogNodes.find((node) => node.id === response.agent_id);
@@ -175,6 +191,7 @@ export default function GraphPage() {
                         workflow: response.workflow,
                         focus: base.focus,
                         nodeType: base.node_type,
+                        status: resolveStatus(base.node_type),
                         agentId: response.agent_id,
                         result: response,
                         readOnly: true,
@@ -206,7 +223,7 @@ export default function GraphPage() {
                 });
             }
         },
-        [catalogNodes, summarizeOutput]
+        [catalogNodes, resolveStatus, summarizeOutput]
     );
 
     const handleAgentQuery = useCallback(
@@ -337,6 +354,7 @@ export default function GraphPage() {
                         workflow: node.workflow,
                         focus: node.focus,
                         nodeType: node.node_type,
+                        status: node.status ?? resolveStatus(node.node_type),
                         agentId: node.id,
                         onSend: handleAgentQuery,
                         result: agentResults[node.id],
@@ -360,6 +378,7 @@ export default function GraphPage() {
         agentBranches,
         handleBranchConverge,
         branchLoading,
+        resolveStatus,
     ]);
 
     useEffect(() => {
