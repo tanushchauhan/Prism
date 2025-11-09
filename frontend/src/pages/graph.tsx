@@ -22,13 +22,17 @@ const initialNodes: Node[] = [
     {
         id: "1",
         position: { x: 450, y: 50 },
-        data: { label: "Increase supply chain visibility" },
-        type: "input",
+        data: {
+            label: "Increase supply chain visibility",
+            nodeType: "start",
+        },
+        type: "custom",
     },
     {
         id: "2",
         position: { x: 450, y: 150 },
-        data: { label: "Problem Validation Orchestrator" },
+        data: { label: "Problem Validation Orchestrator", nodeType: "island" },
+        type: "custom",
     },
     {
         id: "3",
@@ -48,18 +52,23 @@ const initialNodes: Node[] = [
     {
         id: "5",
         position: { x: 550, y: 275 },
-        data: { label: "Business Impact Node" },
+        data: { label: "Business Impact Node", nodeType: "conquered" },
+        type: "custom",
     },
     {
         id: "6",
         position: { x: 750, y: 275 },
-        data: { label: "Internal Alignment Node" },
+        data: { label: "Internal Alignment Node", nodeType: "conquered" },
+        type: "custom",
     },
     {
         id: "7",
         position: { x: 450, y: 450 },
-        data: { label: "Consolidation Node - Final Problem Definition" },
-        type: "output",
+        data: {
+            label: "Consolidation Node - Final Problem Definition",
+            nodeType: "end",
+        },
+        type: "custom",
     },
 ];
 
