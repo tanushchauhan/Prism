@@ -125,11 +125,20 @@ export default function FeatureDashboard() {
         throw new Error(`Failed to create feature: ${response.status}`);
       }
 
-      const data: FeatureRecord = await response.json();
-      setFeatures((prev) => [data, ...prev]);
+      const data: FeatureCreateResponse = await response.json();
+
+      // Show JIRA notification if provided
+      if (data.jira_message) {
+        console.log(`JIRA: ${data.jira_message}`);
+        if (data.jira_project_url) {
+          console.log(`JIRA Project URL: ${data.jira_project_url}`);
+        }
+      }
+
+      setFeatures((prev) => [data.feature, ...prev]);
       setIsDialogOpen(false);
       resetForm();
-      navigate(`/graph?featureId=${data.id}`);
+      navigate(`/graph?featureId=${data.feature.id}`);
     } catch (err) {
       console.error(err);
       setFormError("We couldn’t save that feature. Please try again.");
