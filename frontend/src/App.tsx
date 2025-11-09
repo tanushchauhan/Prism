@@ -6,7 +6,7 @@ import { DefaultLayout } from "./layouts/defaultlayout";
 
 function App() {
     return (
-        <ThemeProvider>
+        <ThemeProvider defaultTheme="dark">
             <BrowserRouter>
                 <DefaultLayout>
                     <Routes>
