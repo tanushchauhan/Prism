@@ -1,16 +1,33 @@
 import undiscoveredGif from "@/assets/undiscovered.gif";
 import { useState } from "react";
-import { PencilIcon } from "lucide-react";
+import {
+    OctagonXIcon,
+    PencilIcon,
+    SendIcon,
+    StopCircleIcon,
+} from "lucide-react";
 import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+    Dialog,
+    DialogTrigger,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+    DialogClose,
+} from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 
 // A lightweight custom node for the graph canvas.
 // Props shape comes from the flow library; keep `any` to avoid typing friction.
 import { Handle, Position } from "@xyflow/react";
+import { Button } from "../ui/button";
 export default function CustomNode(props: any) {
     const { data = {}, selected } = props;
     const { label = "", nodeType = "default", icon } = data;
@@ -36,105 +53,139 @@ export default function CustomNode(props: any) {
                 style={{ background: "transparent", top: -6 }}
             />
 
-            {/* Visual body */}
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <div
-                        onMouseEnter={() => setHovered(true)}
-                        onMouseLeave={() => setHovered(false)}
-                        style={{
-                            width: 140,
-                            height: 92,
-                            borderRadius: 12,
-                            background: "transparent",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            position: "relative",
-                        }}
-                    >
-                        {hovered && (
+            {/* Visual body (Tooltip + Dialog trigger) */}
+            <Dialog>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <DialogTrigger asChild>
                             <div
+                                onMouseEnter={() => setHovered(true)}
+                                onMouseLeave={() => setHovered(false)}
                                 style={{
-                                    position: "absolute",
-                                    top: 6,
-                                    right: 6,
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 6,
-                                    background: "rgba(0,0,0,0.5)",
+                                    width: 140,
+                                    height: 92,
+                                    borderRadius: 12,
+                                    background: "transparent",
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center",
-                                    boxShadow: "0 4px 10px rgba(0,0,0,0.4)",
-                                    pointerEvents: "auto",
+                                    position: "relative",
                                 }}
                             >
-                                <PencilIcon size={14} color="#ffffff" />
-                            </div>
-                        )}
-                        {nodeType === "undiscovered" ? (
-                            <img
-                                src={undiscoveredGif}
-                                alt="undiscovered"
-                                style={{
-                                    width: size,
-                                    height: size,
-                                    objectFit: "cover",
-                                    borderRadius: 8,
-                                }}
-                            />
-                        ) : icon ? (
-                            // if user passed an icon element
-                            <div style={{ width: size, height: size }}>
-                                {icon}
-                            </div>
-                        ) : (
-                            <svg
-                                width={size}
-                                height={size}
-                                viewBox="0 0 64 64"
-                                aria-hidden
-                            >
-                                <circle
-                                    cx="32"
-                                    cy="32"
-                                    r="30"
-                                    fill="#37513f"
-                                    stroke="#4f6f56"
-                                    strokeWidth="2"
-                                />
-                                <g
-                                    transform="translate(8,8) scale(0.75)"
-                                    fill="#bfe3c9"
-                                >
-                                    <path d="M22 6c-3 0-5 2-5 5s2 5 5 5 5-2 5-5-2-5-5-5z" />
-                                    <rect
-                                        x="6"
-                                        y="22"
-                                        width="28"
-                                        height="6"
-                                        rx="3"
+                                {hovered && (
+                                    <div
+                                        style={{
+                                            position: "absolute",
+                                            top: 6,
+                                            right: 6,
+                                            width: 28,
+                                            height: 28,
+                                            borderRadius: 6,
+                                            background: "rgba(0,0,0,0.5)",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            boxShadow:
+                                                "0 4px 10px rgba(0,0,0,0.4)",
+                                            pointerEvents: "auto",
+                                        }}
+                                    >
+                                        <PencilIcon size={14} color="#ffffff" />
+                                    </div>
+                                )}
+                                {nodeType === "undiscovered" ? (
+                                    <img
+                                        src={undiscoveredGif}
+                                        alt="undiscovered"
+                                        style={{
+                                            width: size,
+                                            height: size,
+                                            objectFit: "cover",
+                                            borderRadius: 8,
+                                        }}
                                     />
-                                </g>
-                            </svg>
-                        )}
-                    </div>
-                </TooltipTrigger>
-                <TooltipContent>
-                    <div className="flex flex-col gap-y-2  max-w-70">
-                        <div className="w-full text-center text-xl font-medium mt-2">
-                            {label}
+                                ) : icon ? (
+                                    // if user passed an icon element
+                                    <div style={{ width: size, height: size }}>
+                                        {icon}
+                                    </div>
+                                ) : (
+                                    <svg
+                                        width={size}
+                                        height={size}
+                                        viewBox="0 0 64 64"
+                                        aria-hidden
+                                    >
+                                        <circle
+                                            cx="32"
+                                            cy="32"
+                                            r="30"
+                                            fill="#37513f"
+                                            stroke="#4f6f56"
+                                            strokeWidth="2"
+                                        />
+                                        <g
+                                            transform="translate(8,8) scale(0.75)"
+                                            fill="#bfe3c9"
+                                        >
+                                            <path d="M22 6c-3 0-5 2-5 5s2 5 5 5 5-2 5-5-2-5-5-5z" />
+                                            <rect
+                                                x="6"
+                                                y="22"
+                                                width="28"
+                                                height="6"
+                                                rx="3"
+                                            />
+                                        </g>
+                                    </svg>
+                                )}
+                            </div>
+                        </DialogTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <div className="flex flex-col gap-y-2  max-w-70">
+                            <div className="w-full text-center text-xl font-medium mt-2">
+                                {label}
+                            </div>
+                            <Separator />
+                            <div className="w-full text-sm font-medium">
+                                Lorum ipsum dolor sit amet, consectetur
+                                adipiscing elit. Sed do eiusmod tempor
+                                incididunt ut labore et dolore magna aliqua.
+                            </div>
                         </div>
-                        <Separator />
-                        <div className="w-full text-sm font-medium">
-                            Lorum ipsum dolor sit amet, consectetur adipiscing
-                            elit. Sed do eiusmod tempor incididunt ut labore et
-                            dolore magna aliqua.
+                    </TooltipContent>
+                </Tooltip>
+
+                <DialogContent>
+                    <DialogHeader className="text-white">
+                        <DialogTitle>{label}</DialogTitle>
+                    </DialogHeader>
+                    <DialogDescription>
+                        <div className="text-sm mb-4">
+                            Enter details you want the agent to modify in this
+                            node.
                         </div>
-                    </div>
-                </TooltipContent>
-            </Tooltip>
+                        <Textarea
+                            className="w-full"
+                            placeholder="Enter details here..."
+                            rows={4}
+                        />
+                    </DialogDescription>
+                    <DialogFooter>
+                        <Button>
+                            <SendIcon size={16} className="mr-2" />
+                            Send To Agent
+                        </Button>
+                        <DialogClose>
+                            <Button variant="destructive">
+                                <OctagonXIcon size={16} className="mr-2" />
+                                Close
+                            </Button>
+                        </DialogClose>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Label on top */}
             <div className="text-sm font-medium text-center ">{label}</div>
