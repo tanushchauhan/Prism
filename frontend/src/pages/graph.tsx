@@ -11,14 +11,18 @@ import {
 } from "@xyflow/react";
 import DirtEdge from "@/components/graph/DirtEdge";
 import XYCavernBackground from "@/components/graph/XYCavernBackground";
+import CustomNode from "@/components/graph/CustomNode";
 
 import "@xyflow/react/dist/style.css";
+import { Button } from "@/components/ui/button";
+import { ArrowUpIcon, Icon } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
 const initialNodes: Node[] = [
     {
         id: "1",
         position: { x: 450, y: 50 },
-        data: { label: "Initial Problem Prompt" },
+        data: { label: "Increase supply chain visibility" },
         type: "input",
     },
     {
@@ -29,12 +33,17 @@ const initialNodes: Node[] = [
     {
         id: "3",
         position: { x: 150, y: 275 },
-        data: { label: "Customer Insight Node" },
+        data: { label: "Customer Insight Node", nodeType: "undiscovered" },
+        type: "custom",
     },
     {
         id: "4",
         position: { x: 350, y: 275 },
-        data: { label: "Market & Competitor Insight Node" },
+        data: {
+            label: "Market & Competitor Insight Node",
+            nodeType: "undiscovered",
+        },
+        type: "custom",
     },
     {
         id: "5",
@@ -59,14 +68,13 @@ const initialEdges: Edge[] = [
         id: "e1-2",
         source: "1",
         target: "2",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
     },
     {
         id: "e2-3",
         source: "2",
         target: "3",
         type: "dirt",
-        markerEnd: { type: MarkerType.ArrowClosed },
     },
     { id: "e2-4", source: "2", target: "4", type: "dirt" },
     { id: "e2-5", source: "2", target: "5", type: "dirt" },
@@ -75,36 +83,31 @@ const initialEdges: Edge[] = [
         id: "e3-7",
         source: "3",
         target: "7",
-        type: "smoothstep",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
     },
     {
         id: "e4-7",
         source: "4",
         target: "7",
-        type: "smoothstep",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
     },
     {
         id: "e5-7",
         source: "5",
         target: "7",
-        type: "smoothstep",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
     },
     {
         id: "e6-7",
         source: "6",
         target: "7",
-        type: "smoothstep",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
     },
     {
         id: "e7-1",
         source: "7",
         target: "1",
-        type: "smoothstep",
-        markerEnd: { type: MarkerType.ArrowClosed },
+        type: "dirt",
         label: "Refine",
     },
 ];
@@ -135,9 +138,16 @@ export default function GraphPage() {
                 fitView
                 colorMode="dark"
                 edgeTypes={{ dirt: DirtEdge }}
+                nodeTypes={{ custom: CustomNode }}
             >
                 <XYCavernBackground seed="graph-cavern" />
                 <Controls />
+                <div className="absolute flex flex-row items-end bottom-7 right-4 min-w-1/4 justify-end bg-card border-border border-4 bg-opacity-50 text-foreground px-4 py-2 rounded-md z-10 pointer-events-none select-none text-sm">
+                    <Input className="w-3/4" />
+                    <Button variant="outline">
+                        <ArrowUpIcon className="font-bold" />
+                    </Button>
+                </div>
             </ReactFlow>
         </div>
     );
