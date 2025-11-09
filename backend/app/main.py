@@ -179,7 +179,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "label": "Scenario Planner",
             "description": "Explore best, base, and worst-case futures around core uncertainties.",
             "workflow": "Strategic Foresight",
-            "node_type": "conquered",
+            "node_type": "undiscovered",
             "focus": "Map product implications under varying market and execution conditions.",
             "position": {"x": 280.0, "y": 0.0},
             "input_instructions": "List the product description plus uncertainties or what-ifs you want the scenarios to explore.",

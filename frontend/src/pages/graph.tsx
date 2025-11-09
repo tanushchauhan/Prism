@@ -29,6 +29,8 @@ const NODE_TYPE_STATUS_MAP = {
 
 type NodeStatus = (typeof NODE_TYPE_STATUS_MAP)[keyof typeof NODE_TYPE_STATUS_MAP];
 
+const STATUS_OPTIONS: NodeStatus[] = ["approved", "needs work", "not approved"];
+
 type AgentNodeResponse = {
     id: string;
     label: string;
@@ -114,6 +116,9 @@ export default function GraphPage() {
         businessGoals: [],
     });
     const [, setResultCounts] = useState<Record<string, number>>({});
+    const [statusOverrides, setStatusOverrides] = useState<
+        Record<string, { status: NodeStatus; nodeType: AgentNodeResponse["node_type"] }>
+    >({});
 
     const onNodesChange = useCallback(
         (changes: NodeChange[]) =>
@@ -155,6 +160,53 @@ export default function GraphPage() {
         []
     );
 
+    const STATUS_TO_NODE_TYPE_MAP = useMemo(
+        () =>
+            ({
+                approved: "conquered",
+                "needs work": "undiscovered",
+                "not approved": "island",
+            }) as Record<NodeStatus, AgentNodeResponse["node_type"]>,
+        []
+    );
+
+    const handleStatusChange = useCallback(
+        (nodeId: string, status: NodeStatus) => {
+            const nextNodeType = STATUS_TO_NODE_TYPE_MAP[status];
+            let resolvedNodeTypeForOverride = nextNodeType;
+            setNodes((current) =>
+                current.map((node) => {
+                    if (node.id !== nodeId) {
+                        return node;
+                    }
+                    const currentData = node.data as Record<string, unknown> | undefined;
+                    const isDynamic = Boolean((currentData as { isDynamic?: boolean } | undefined)?.isDynamic);
+                    const resolvedNodeType = status === "needs work" && isDynamic ? "island" : nextNodeType;
+                    resolvedNodeTypeForOverride = resolvedNodeType;
+                    return {
+                        ...node,
+                        data: {
+                            ...currentData,
+                            status,
+                            nodeType: resolvedNodeType,
+                            availableStatuses:
+                                (currentData?.availableStatuses as NodeStatus[] | undefined) ?? STATUS_OPTIONS,
+                            onStatusChange: (nextStatus: NodeStatus) => handleStatusChange(nodeId, nextStatus),
+                        },
+                    } satisfies Node;
+                })
+            );
+
+            if (catalogNodes.some((node) => node.id === nodeId)) {
+                setStatusOverrides((prev) => ({
+                    ...prev,
+                    [nodeId]: { status, nodeType: resolvedNodeTypeForOverride },
+                }));
+            }
+        },
+        [catalogNodes, STATUS_TO_NODE_TYPE_MAP]
+    );
+
     const addResultToGraph = useCallback(
         (response: AgentQueryResponse, options?: { title?: string; trackBranch?: boolean }) => {
             const base = catalogNodes.find((node) => node.id === response.agent_id);
@@ -190,12 +242,14 @@ export default function GraphPage() {
                         description: preview || base.description,
                         workflow: response.workflow,
                         focus: base.focus,
-                        nodeType: base.node_type,
-                        status: resolveStatus(base.node_type),
+                        nodeType: "island" as AgentNodeResponse["node_type"],
+                        status: "needs work" as NodeStatus,
                         agentId: response.agent_id,
                         result: response,
                         readOnly: true,
                         isDynamic: true,
+                        availableStatuses: STATUS_OPTIONS,
+                        onStatusChange: (nextStatus: NodeStatus) => handleStatusChange(nodeId, nextStatus),
                     },
                 } satisfies Node;
 
@@ -223,7 +277,7 @@ export default function GraphPage() {
                 });
             }
         },
-        [catalogNodes, resolveStatus, summarizeOutput]
+        [catalogNodes, handleStatusChange, summarizeOutput]
     );
 
     const handleAgentQuery = useCallback(
@@ -336,12 +390,29 @@ export default function GraphPage() {
 
     useEffect(() => {
         setNodes((current) => {
-            const dynamicNodes = current.filter((node) => {
-                const data = node.data as { isDynamic?: boolean } | undefined;
-                return Boolean(data?.isDynamic);
-            });
+            const dynamicNodes = current
+                .filter((node) => {
+                    const data = node.data as { isDynamic?: boolean } | undefined;
+                    return Boolean(data?.isDynamic);
+                })
+                .map((node) => {
+                    const data = node.data as Record<string, unknown>;
+                    return {
+                        ...node,
+                        data: {
+                            ...data,
+                            availableStatuses:
+                                (data?.availableStatuses as NodeStatus[] | undefined) ?? STATUS_OPTIONS,
+                            onStatusChange: (nextStatus: NodeStatus) =>
+                                handleStatusChange(node.id, nextStatus),
+                        },
+                    } satisfies Node;
+                });
 
             const templateNodes = catalogNodes.map((node) => {
+                const override = statusOverrides[node.id];
+                const nodeType = override?.nodeType ?? node.node_type;
+                const status = override?.status ?? node.status ?? resolveStatus(nodeType);
                 const existing = current.find((item) => item.id === node.id);
 
                 return {
@@ -353,8 +424,8 @@ export default function GraphPage() {
                         description: node.description,
                         workflow: node.workflow,
                         focus: node.focus,
-                        nodeType: node.node_type,
-                        status: node.status ?? resolveStatus(node.node_type),
+                        nodeType,
+                        status,
                         agentId: node.id,
                         onSend: handleAgentQuery,
                         result: agentResults[node.id],
@@ -364,6 +435,8 @@ export default function GraphPage() {
                         branchCount: agentBranches[node.id]?.length ?? 0,
                         onConvergeBranches: handleBranchConverge,
                         isConvergingBranches: branchLoading[node.id] ?? false,
+                        availableStatuses: STATUS_OPTIONS,
+                        onStatusChange: (nextStatus: NodeStatus) => handleStatusChange(node.id, nextStatus),
                     },
                 } satisfies Node;
             });
@@ -379,6 +452,8 @@ export default function GraphPage() {
         handleBranchConverge,
         branchLoading,
         resolveStatus,
+        handleStatusChange,
+        statusOverrides,
     ]);
 
     useEffect(() => {

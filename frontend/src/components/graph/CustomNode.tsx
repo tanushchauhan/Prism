@@ -3,7 +3,7 @@ import ConqueredIcon from "@/assets/conquered.svg";
 import StartIcon from "@/assets/start.svg";
 import EndIcon from "@/assets/end.svg";
 import IslandIcon from "@/assets/island.svg";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { GitMerge, Loader2, PencilIcon, SendIcon } from "lucide-react";
 import {
     Tooltip,
@@ -25,13 +25,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Handle, Position } from "@xyflow/react";
 import { Button } from "../ui/button";
 
+type CustomNodeStatus = "approved" | "needs work" | "not approved";
+
 type CustomNodeData = {
     label: string;
     description: string;
     workflow: string;
     focus: string;
     nodeType: string;
-    status?: "approved" | "needs work" | "not approved";
+    status?: CustomNodeStatus;
     agentId: string;
     onSend?: (agentId: string, prompt: string) => Promise<void> | void;
     result?: {
@@ -49,6 +51,8 @@ type CustomNodeData = {
     branchCount?: number;
     onConvergeBranches?: (agentId: string) => Promise<void> | void;
     isConvergingBranches?: boolean;
+    availableStatuses?: CustomNodeStatus[];
+    onStatusChange?: (status: CustomNodeStatus) => void;
 };
 
 type CustomNodeProps = {
@@ -131,6 +135,8 @@ export default function CustomNode({ data }: CustomNodeProps) {
         branchCount = 0,
         onConvergeBranches,
         isConvergingBranches = false,
+        availableStatuses = ["approved", "needs work", "not approved"],
+        onStatusChange,
     } = data;
 
     const [hovered, setHovered] = useState(false);
@@ -144,7 +150,7 @@ export default function CustomNode({ data }: CustomNodeProps) {
         island: "not approved",
     };
     const derivedStatus = status ?? NODE_TYPE_STATUS_MAP[nodeType];
-    const statusStyles: Record<NonNullable<CustomNodeData["status"]>, string> = {
+    const statusStyles: Record<CustomNodeStatus, string> = {
         approved:
             "bg-emerald-500/15 text-emerald-200 border border-emerald-400/40 shadow-[0_0_12px_rgba(16,185,129,0.25)]",
         "needs work":
@@ -178,6 +184,17 @@ export default function CustomNode({ data }: CustomNodeProps) {
         "alignment-mapper": "e.g. \"Prioritize retention goals over acquisition\"",
     };
     const promptHint = promptExamples[agentId] ?? "Share concerns, constraints, or new ideas in plain language.";
+
+    const handleStatusSelect = (event: ChangeEvent<HTMLSelectElement>) => {
+        if (!onStatusChange) {
+            return;
+        }
+        const next = event.target.value as CustomNodeStatus;
+        if (!next) {
+            return;
+        }
+        onStatusChange(next);
+    };
 
     const handleSend = async () => {
         if (!onSend || !agentId || !message.trim()) {
@@ -313,6 +330,29 @@ export default function CustomNode({ data }: CustomNodeProps) {
                                     )}
                                     <span>Converge Branches</span>
                                 </Button>
+                            </div>
+                        )}
+                        {availableStatuses.length > 0 && (
+                            <div className="mb-4 space-y-1">
+                                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Node status
+                                </div>
+                                <select
+                                    className="w-full rounded-md border border-border bg-background/60 p-2 text-sm text-foreground"
+                                    value={derivedStatus ?? ""}
+                                    onChange={handleStatusSelect}
+                                    disabled={!onStatusChange}
+                                >
+                                    {!derivedStatus && <option value="">Select status</option>}
+                                    {availableStatuses.map((option) => (
+                                        <option key={option} value={option}>
+                                            {option
+                                                .split(" ")
+                                                .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+                                                .join(" ")}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         )}
                         {!readOnly && (
