@@ -1,4 +1,8 @@
 import undiscoveredGif from "@/assets/undiscovered.gif";
+import ConqueredIcon from "@/assets/conquered.svg";
+import StartIcon from "@/assets/start.svg";
+import EndIcon from "@/assets/end.svg";
+import IslandIcon from "@/assets/island.svg";
 import { useState } from "react";
 import {
     OctagonXIcon,
@@ -98,8 +102,52 @@ export default function CustomNode(props: any) {
                                         src={undiscoveredGif}
                                         alt="undiscovered"
                                         style={{
-                                            width: size,
-                                            height: size,
+                                            width: size / 1.5,
+                                            height: size / 1.5,
+                                            objectFit: "cover",
+                                            borderRadius: 8,
+                                        }}
+                                    />
+                                ) : nodeType === "conquered" ? (
+                                    <img
+                                        src={ConqueredIcon}
+                                        alt="conquered"
+                                        style={{
+                                            width: size / 1.5,
+                                            height: size / 1.5,
+                                            objectFit: "cover",
+                                            borderRadius: 8,
+                                        }}
+                                    />
+                                ) : nodeType === "start" ? (
+                                    <img
+                                        src={StartIcon}
+                                        alt="start"
+                                        style={{
+                                            width: size / 1.5,
+                                            height: size / 1.5,
+                                            objectFit: "cover",
+                                            borderRadius: 8,
+                                        }}
+                                    />
+                                ) : nodeType === "end" ? (
+                                    <img
+                                        src={EndIcon}
+                                        alt="end"
+                                        style={{
+                                            width: size / 1.5,
+                                            height: size / 1.5,
+                                            objectFit: "cover",
+                                            borderRadius: 8,
+                                        }}
+                                    />
+                                ) : nodeType === "island" ? (
+                                    <img
+                                        src={IslandIcon}
+                                        alt="island"
+                                        style={{
+                                            width: size / 1.5,
+                                            height: size / 1.5,
                                             objectFit: "cover",
                                             borderRadius: 8,
                                         }}
