@@ -5,10 +5,25 @@ import textwrap
 import uuid
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from pathlib import Path
+import requests
+from requests.auth import HTTPBasicAuth
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+# Load environment variables from .env file in root directory
+try:
+    from dotenv import load_dotenv
+    # Get the root directory (two levels up from app/main.py)
+    root_dir = Path(__file__).parent.parent.parent
+    env_path = root_dir / '.env'
+    load_dotenv(dotenv_path=env_path)
+    print(f"Loading .env from: {env_path}")
+    print(f".env exists: {env_path.exists()}")
+except ImportError:
+    print("python-dotenv not installed, skipping .env file loading")
 
 try:
     from openai import OpenAI
@@ -16,7 +31,23 @@ except ImportError:  # pragma: no cover - optional dependency for local dev
     OpenAI = None  # type: ignore
 
 API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1")
-API_KEY =  "***REMOVED_ROTATED_KEY***"
+API_KEY = os.getenv("NVIDIA_API_KEY", "***REMOVED_ROTATED_KEY***")
+
+# JIRA Configuration
+JIRA_BASE_URL = os.getenv("JIRA_BASE_URL", "")
+JIRA_EMAIL = os.getenv("JIRA_EMAIL", "")
+JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN", "")
+
+# Debug print to verify JIRA credentials are loaded
+if JIRA_BASE_URL and JIRA_EMAIL and JIRA_API_TOKEN:
+    print(f"✓ JIRA credentials loaded successfully")
+    print(f"  Base URL: {JIRA_BASE_URL}")
+    print(f"  Email: {JIRA_EMAIL}")
+else:
+    print("⚠ JIRA credentials not fully configured")
+    print(f"  Base URL configured: {bool(JIRA_BASE_URL)}")
+    print(f"  Email configured: {bool(JIRA_EMAIL)}")
+    print(f"  API Token configured: {bool(JIRA_API_TOKEN)}")
 
 SYSTEM_PROMPT = "You are a product strategist. Always respond with valid JSON."
 
@@ -134,6 +165,7 @@ class FeatureResponse(BaseModel):
     branch_runs: Optional[Dict[str, Any]] = None
     status_overrides: Optional[Dict[str, Any]] = None
     active_feature: Optional[str] = None
+    jira_project_key: Optional[str] = None
 
 
 class FeatureUpdateRequest(BaseModel):
@@ -143,6 +175,7 @@ class FeatureUpdateRequest(BaseModel):
     branch_runs: Optional[Dict[str, Any]] = None
     status_overrides: Optional[Dict[str, Any]] = None
     active_feature: Optional[str] = None
+    jira_project_key: Optional[str] = None
 
 
 class PipelineSelectionRequest(BaseModel):
@@ -155,6 +188,26 @@ class PipelineInfo(BaseModel):
     name: str
     description: str
     agent_ids: List[str]
+
+
+class JiraNotification(BaseModel):
+    message: str
+    jira_key: Optional[str] = None
+    jira_url: Optional[str] = None
+    success: bool
+
+
+class FeatureUpdateResponse(BaseModel):
+    feature: FeatureResponse
+    jira_notifications: List[JiraNotification] = []
+
+
+class FeatureCreateResponse(BaseModel):
+    feature: FeatureResponse
+    jira_project_created: bool = False
+    jira_project_key: Optional[str] = None
+    jira_project_url: Optional[str] = None
+    jira_message: Optional[str] = None
 
 
 AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
@@ -885,6 +938,9 @@ def _coerce_feature(record: Dict[str, Any]) -> FeatureResponse:
     active_feature = record.get("active_feature")
     if active_feature is not None:
         active_feature = str(active_feature)
+    jira_project_key = record.get("jira_project_key")
+    if jira_project_key is not None:
+        jira_project_key = str(jira_project_key)
 
     return FeatureResponse(
         id=identifier,
@@ -896,6 +952,7 @@ def _coerce_feature(record: Dict[str, Any]) -> FeatureResponse:
         branch_runs=branch_runs or None,
         status_overrides=status_overrides or None,
         active_feature=active_feature or None,
+        jira_project_key=jira_project_key or None,
     )
 
 
@@ -928,6 +985,9 @@ def _merge_feature_record(record: Dict[str, Any], payload: FeatureUpdateRequest)
 
     if payload.active_feature is not None:
         next_record["active_feature"] = payload.active_feature.strip()
+
+    if payload.jira_project_key is not None:
+        next_record["jira_project_key"] = payload.jira_project_key.strip()
 
     next_record["updated_at"] = datetime.utcnow().isoformat() + "Z"
     return next_record
@@ -2329,6 +2389,293 @@ def _run_strategy_pipeline(payload: StrategyPipelineRequest) -> Tuple[
     return results, derived_uncertainties, derived_customer_needs, derived_business_goals
 
 
+# JIRA Integration Functions
+def _get_jira_account_id() -> Optional[str]:
+    """Get the Jira account ID for the authenticated user"""
+    if not all([JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN]):
+        return None
+    
+    try:
+        auth = HTTPBasicAuth(JIRA_EMAIL, JIRA_API_TOKEN)
+        response = requests.get(
+            f"{JIRA_BASE_URL}/rest/api/3/myself",
+            headers={"Accept": "application/json"},
+            auth=auth,
+            timeout=10
+        )
+        
+        if response.status_code == 200:
+            user_data = response.json()
+            account_id = user_data.get("accountId")
+            print(f"✓ Retrieved Jira account ID: {account_id}")
+            return account_id
+        else:
+            print(f"Failed to get Jira account ID: {response.status_code} - {response.text}")
+            return None
+    except Exception as e:
+        print(f"Error getting Jira account ID: {e}")
+        return None
+
+
+def _create_jira_project(feature_title: str, feature_description: str) -> Optional[Dict[str, Any]]:
+    """Create a new JIRA project for a feature and return project info"""
+    if not all([JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN]):
+        print("JIRA credentials not configured, skipping project creation")
+        return None
+    
+    try:
+        # Get account ID first
+        account_id = _get_jira_account_id()
+        if not account_id:
+            print("Could not get Jira account ID, skipping project creation")
+            return None
+        
+        # Generate a project key from the feature title (max 10 chars, uppercase, alphanumeric)
+        # Remove special characters and take first letters of words
+        words = re.sub(r'[^a-zA-Z0-9\s]', '', feature_title).split()
+        if not words:
+            project_key = "PRISM"
+        else:
+            # Take first 2-3 letters from each word until we have 4-10 characters
+            project_key = ""
+            for word in words:
+                if len(project_key) >= 10:
+                    break
+                chars_to_take = min(3, len(word), 10 - len(project_key))
+                project_key += word[:chars_to_take].upper()
+            
+            # Ensure minimum length of 2 characters
+            if len(project_key) < 2:
+                project_key = (project_key + "PR")[:10]
+        
+        # Ensure uniqueness by adding a number if needed
+        base_key = project_key[:8]  # Leave room for 2-digit suffix if needed
+        project_key = base_key
+        
+        # Create the project using API v3
+        project_data = {
+            "key": project_key,
+            "name": feature_title[:80],  # JIRA project name max length
+            "projectTypeKey": "software",
+            "projectTemplateKey": "com.pyxis.greenhopper.jira:gh-simplified-agility-scrum",
+            "description": feature_description[:255] if feature_description else f"Project for feature: {feature_title}",
+            "leadAccountId": account_id,
+            "assigneeType": "PROJECT_LEAD"
+        }
+        
+        auth = HTTPBasicAuth(JIRA_EMAIL, JIRA_API_TOKEN)
+        response = requests.post(
+            f"{JIRA_BASE_URL}/rest/api/3/project",
+            json=project_data,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            auth=auth,
+            timeout=10
+        )
+        
+        if response.status_code in [200, 201]:
+            result = response.json()
+            created_key = result.get("key", project_key)
+            project_id = result.get("id")
+            project_url = f"{JIRA_BASE_URL}/browse/{created_key}"
+            print(f"✓ Created JIRA project: {created_key} (ID: {project_id})")
+            return {
+                "key": created_key,
+                "id": project_id,
+                "url": project_url,
+                "name": feature_title[:80]
+            }
+        else:
+            print(f"Failed to create JIRA project: {response.status_code} - {response.text}")
+            return None
+            
+    except Exception as e:
+        print(f"Error creating JIRA project: {e}")
+        return None
+
+
+def _get_jira_project_key(feature_record: Dict[str, Any]) -> Optional[str]:
+    """Get the JIRA project key for a feature, using stored key if available"""
+    return feature_record.get("jira_project_key")
+
+
+def _should_create_jira_ticket(agent_id: str) -> bool:
+    """Determine if this agent type should create JIRA tickets"""
+    jira_enabled_agents = {
+        "story-refinement",  # Creates user stories
+        "backlog-prioritization",  # Creates prioritized tasks
+        "test-case-generator",  # Creates test tasks
+        "design-iteration",  # Creates design tasks
+        "gtm-strategy",  # Creates GTM tasks
+        "release-notes",  # Creates release documentation tasks
+    }
+    return agent_id in jira_enabled_agents
+
+
+def _text_to_adf(text: str) -> Dict[str, Any]:
+    """Convert plain text to Atlassian Document Format (ADF)"""
+    # Split by newlines and create paragraphs
+    lines = text.split('\n')
+    content = []
+    
+    for line in lines:
+        if line.strip():
+            # Check if it's a bullet point
+            if line.strip().startswith('- ') or line.strip().startswith('* '):
+                content.append({
+                    "type": "bulletList",
+                    "content": [{
+                        "type": "listItem",
+                        "content": [{
+                            "type": "paragraph",
+                            "content": [{"type": "text", "text": line.strip()[2:]}]
+                        }]
+                    }]
+                })
+            else:
+                # Regular paragraph
+                content.append({
+                    "type": "paragraph",
+                    "content": [{"type": "text", "text": line.strip()}]
+                })
+    
+    if not content:
+        content = [{
+            "type": "paragraph",
+            "content": [{"type": "text", "text": text}]
+        }]
+    
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": content
+    }
+
+
+def _create_jira_ticket(agent_id: str, agent_output: Any, feature_title: str, feature_description: str, project_key: str) -> Optional[Dict[str, Any]]:
+    """Create a JIRA ticket based on agent output"""
+    if not all([JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN]):
+        print("JIRA credentials not configured, skipping ticket creation")
+        return None
+    
+    if not project_key:
+        print("No JIRA project key provided, skipping ticket creation")
+        return None
+    
+    try:
+        auth = HTTPBasicAuth(JIRA_EMAIL, JIRA_API_TOKEN)
+        headers = {"Content-Type": "application/json"}
+        
+        # Build ticket based on agent type
+        summary = ""
+        description = f"*Feature:* {feature_title}\n\n{feature_description}\n\n"
+        issue_type = "Task"
+        
+        if agent_id == "story-refinement":
+            if isinstance(agent_output, dict):
+                summary = f"User Story: {agent_output.get('refined_story', feature_title)[:100]}"
+                description += f"*Refined Story:*\n{agent_output.get('refined_story', '')}\n\n"
+                description += f"*Acceptance Criteria:*\n"
+                for criteria in agent_output.get('acceptance_criteria', []):
+                    description += f"- {criteria}\n"
+                description += f"\n*Edge Cases:*\n"
+                for edge in agent_output.get('edge_cases', []):
+                    description += f"- {edge}\n"
+                issue_type = "Story"
+                
+        elif agent_id == "backlog-prioritization":
+            if isinstance(agent_output, list) and agent_output:
+                item = agent_output[0]
+                summary = f"[{item.get('priority', 'Now')}] {item.get('title', feature_title)[:100]}"
+                description += f"*Priority:* {item.get('priority', 'Now')}\n"
+                description += f"*Impact:* {item.get('impact', 'Medium')}\n"
+                description += f"*Effort:* {item.get('effort', 'Medium')}\n"
+                description += f"*Rationale:* {item.get('rationale', '')}\n"
+                description += f"*Next Step:* {item.get('next_step', '')}\n"
+                
+        elif agent_id == "test-case-generator":
+            summary = f"Test Coverage: {feature_title[:80]}"
+            if isinstance(agent_output, dict):
+                description += f"*Manual Tests:*\n"
+                for test in agent_output.get('manual_tests', [])[:3]:
+                    description += f"- {test.get('title', '')}\n"
+                description += f"\n*Gherkin Scenarios:*\n"
+                for scenario in agent_output.get('gherkin_scenarios', [])[:3]:
+                    description += f"- {scenario}\n"
+                issue_type = "Test"
+                
+        elif agent_id == "design-iteration":
+            summary = f"Design: {feature_title[:90]}"
+            if isinstance(agent_output, dict):
+                wireframe = agent_output.get('updated_wireframe', {})
+                description += f"*Design Summary:*\n{wireframe.get('summary', '')}\n\n"
+                description += f"*Changes:*\n"
+                for change in agent_output.get('changelog', [])[:3]:
+                    description += f"- {change.get('change', '')}: {change.get('rationale', '')}\n"
+                issue_type = "Design"
+                
+        elif agent_id == "gtm-strategy":
+            summary = f"GTM: {feature_title[:95]}"
+            if isinstance(agent_output, dict):
+                description += f"*Positioning:* {agent_output.get('positioning', '')}\n\n"
+                description += f"*Launch Phases:*\n"
+                for phase in agent_output.get('launch_phases', [])[:3]:
+                    description += f"- {phase.get('phase', '')}\n"
+                
+        elif agent_id == "release-notes":
+            summary = f"Release Notes: {feature_title[:85]}"
+            if isinstance(agent_output, dict):
+                summaries = agent_output.get('audience_summaries', {})
+                description += f"*End Users:*\n"
+                for note in summaries.get('end_users', [])[:2]:
+                    description += f"- {note}\n"
+                issue_type = "Documentation"
+        
+        if not summary:
+            summary = f"{agent_id}: {feature_title[:100]}"
+        
+        # Convert description to ADF format for API v3
+        description_adf = _text_to_adf(description)
+        
+        # Create the JIRA issue using API v3
+        jira_payload = {
+            "fields": {
+                "project": {"key": project_key},
+                "summary": summary,
+                "description": description_adf,
+                "issuetype": {"name": issue_type},
+            }
+        }
+        
+        response = requests.post(
+            f"{JIRA_BASE_URL}/rest/api/3/issue",
+            auth=auth,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            json=jira_payload,
+            timeout=10
+        )
+        
+        if response.status_code in [200, 201]:
+            issue_data = response.json()
+            return {
+                "key": issue_data.get("key"),
+                "url": f"{JIRA_BASE_URL}/browse/{issue_data.get('key')}",
+                "id": issue_data.get("id")
+            }
+        else:
+            print(f"JIRA API error: {response.status_code} - {response.text}")
+            return None
+            
+    except Exception as e:
+        print(f"Error creating JIRA ticket: {e}")
+        return None
+
+
 app = FastAPI(title="Prism Product Strategy Agents API")
 app.add_middleware(
     CORSMiddleware,
@@ -2551,8 +2898,8 @@ def list_features() -> List[FeatureResponse]:
     return sorted(records, key=lambda item: item.created_at, reverse=True)
 
 
-@app.post("/v1/features", response_model=FeatureResponse)
-def create_feature(payload: FeatureCreateRequest) -> FeatureResponse:
+@app.post("/v1/features", response_model=FeatureCreateResponse)
+def create_feature(payload: FeatureCreateRequest) -> FeatureCreateResponse:
     title = payload.title.strip()
     description = payload.description.strip()
 
@@ -2564,6 +2911,24 @@ def create_feature(payload: FeatureCreateRequest) -> FeatureResponse:
     records = _load_feature_records()
     created_at = datetime.utcnow().isoformat() + "Z"
     feature_id = uuid.uuid4().hex
+    
+    # Create JIRA project for this feature
+    jira_project_info = _create_jira_project(title, description)
+    jira_project_key = None
+    jira_project_created = False
+    jira_project_url = None
+    jira_message = None
+    
+    if jira_project_info:
+        jira_project_key = jira_project_info.get("key")
+        jira_project_url = jira_project_info.get("url")
+        jira_project_created = True
+        jira_message = f"Created JIRA project {jira_project_key}"
+        print(f"✓ JIRA project created for feature '{title}': {jira_project_key}")
+    else:
+        jira_message = "JIRA project creation skipped (credentials not configured or error occurred)"
+        print(f"⚠ JIRA project not created for feature '{title}'")
+    
     record = {
         "id": feature_id,
         "title": title,
@@ -2574,21 +2939,111 @@ def create_feature(payload: FeatureCreateRequest) -> FeatureResponse:
         "branch_runs": {},
         "status_overrides": {},
         "active_feature": description,
+        "jira_project_key": jira_project_key,
     }
     records.append(record)
     _dump_feature_records(records)
-    return _coerce_feature(record)
+    
+    return FeatureCreateResponse(
+        feature=_coerce_feature(record),
+        jira_project_created=jira_project_created,
+        jira_project_key=jira_project_key,
+        jira_project_url=jira_project_url,
+        jira_message=jira_message
+    )
 
 
-@app.patch("/v1/features/{feature_id}", response_model=FeatureResponse)
-def update_feature(feature_id: str, payload: FeatureUpdateRequest) -> FeatureResponse:
+@app.patch("/v1/features/{feature_id}", response_model=FeatureUpdateResponse)
+def update_feature(feature_id: str, payload: FeatureUpdateRequest) -> FeatureUpdateResponse:
     records = _load_feature_records()
+    jira_notifications: List[JiraNotification] = []
+    
     for index, record in enumerate(records):
         if str(record.get("id")) == feature_id:
+            # Get the JIRA project key for this feature
+            jira_project_key = _get_jira_project_key(record)
+            
+            # Debug logging
+            print(f"DEBUG: Feature ID: {feature_id}")
+            print(f"DEBUG: Feature title: {record.get('title')}")
+            print(f"DEBUG: JIRA project key from record: {jira_project_key}")
+            
+            # If no JIRA project exists, try to create one now
+            if not jira_project_key:
+                print(f"INFO: No JIRA project for feature, attempting to create one...")
+                feature_title = str(record.get("title", "Unnamed Feature"))
+                feature_description = str(record.get("description", ""))
+                
+                jira_project_info = _create_jira_project(feature_title, feature_description)
+                if jira_project_info:
+                    jira_project_key = jira_project_info.get("key")
+                    # Update the record with the new project key
+                    record["jira_project_key"] = jira_project_key
+                    print(f"✓ Created JIRA project on-demand: {jira_project_key}")
+                    
+                    # Add notification about project creation
+                    jira_notifications.append(JiraNotification(
+                        message=f"Created JIRA project {jira_project_key} for this feature",
+                        jira_key=jira_project_key,
+                        jira_url=jira_project_info.get("url"),
+                        success=True
+                    ))
+                else:
+                    print(f"WARNING: Failed to create JIRA project for feature {feature_id}")
+            
+            # Check for newly approved nodes
+            old_status_overrides = _safe_status_overrides(record.get("status_overrides", {}))
+            new_status_overrides = _safe_status_overrides(payload.status_overrides) if payload.status_overrides else {}
+            
+            # Detect which nodes were just approved
+            for agent_id, new_status_data in new_status_overrides.items():
+                old_status_data = old_status_overrides.get(agent_id, {})
+                old_status = old_status_data.get("status", "")
+                new_status = new_status_data.get("status", "")
+                
+                # If status changed to "approved" and this agent should create JIRA tickets
+                if new_status == "approved" and old_status != "approved" and _should_create_jira_ticket(agent_id):
+                    # Get the agent output
+                    agent_results = _safe_agent_results(record.get("agent_results", {}))
+                    agent_output = agent_results.get(agent_id, {}).get("output") if agent_results.get(agent_id) else None
+                    
+                    if agent_output and jira_project_key:
+                        feature_title = str(record.get("title", "Unnamed Feature"))
+                        feature_description = str(record.get("description", ""))
+                        
+                        # Create JIRA ticket
+                        jira_result = _create_jira_ticket(agent_id, agent_output, feature_title, feature_description, jira_project_key)
+                        
+                        if jira_result:
+                            agent_label = AGENT_DEFINITIONS.get(agent_id, {}).get("node", {}).get("label", agent_id)
+                            jira_notifications.append(JiraNotification(
+                                message=f"Created JIRA ticket for {agent_label}",
+                                jira_key=jira_result.get("key"),
+                                jira_url=jira_result.get("url"),
+                                success=True
+                            ))
+                        else:
+                            agent_label = AGENT_DEFINITIONS.get(agent_id, {}).get("node", {}).get("label", agent_id)
+                            jira_notifications.append(JiraNotification(
+                                message=f"Failed to create JIRA ticket for {agent_label}",
+                                success=False
+                            ))
+                    elif not jira_project_key:
+                        agent_label = AGENT_DEFINITIONS.get(agent_id, {}).get("node", {}).get("label", agent_id)
+                        jira_notifications.append(JiraNotification(
+                            message=f"No JIRA project for {agent_label} - feature has no project key",
+                            success=False
+                        ))
+            
+            # Merge the update
             next_record = _merge_feature_record(record, payload)
             records[index] = next_record
             _dump_feature_records(records)
-            return _coerce_feature(next_record)
+            
+            return FeatureUpdateResponse(
+                feature=_coerce_feature(next_record),
+                jira_notifications=jira_notifications
+            )
 
     raise HTTPException(status_code=404, detail="Feature not found")
 

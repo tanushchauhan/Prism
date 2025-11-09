@@ -106,6 +106,19 @@ type FeatureRecord = {
   branch_runs?: Record<string, PersistedBranchRun[]>;
   status_overrides?: Record<string, NodeStatusRecord>;
   active_feature?: string;
+  jira_project_key?: string;
+};
+
+type JiraNotification = {
+  message: string;
+  jira_key?: string;
+  jira_url?: string;
+  success: boolean;
+};
+
+type FeatureUpdateResponse = {
+  feature: FeatureRecord;
+  jira_notifications?: JiraNotification[];
 };
 
 type PersistedBranchRun = {
@@ -335,6 +348,11 @@ export default function GraphPage() {
     PersistedBranchRun[]
   > | null>(null);
   const persistTimeoutRef = useRef<number | null>(null);
+
+  // Toast notification state
+  const [toastNotifications, setToastNotifications] = useState<
+    (JiraNotification & { id: string })[]
+  >([]);
 
   useEffect(() => {
     if (!featureId) {
@@ -1134,13 +1152,38 @@ export default function GraphPage() {
       }
 
       try {
-        await fetch(`${API_BASE_URL}/v1/features/${selectedFeature.id}`, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
+        const response = await fetch(
+          `${API_BASE_URL}/v1/features/${selectedFeature.id}`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+
+        if (response.ok) {
+          const data: FeatureUpdateResponse = await response.json();
+
+          // Show JIRA notifications if any
+          if (data.jira_notifications && data.jira_notifications.length > 0) {
+            data.jira_notifications.forEach((notification) => {
+              const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+              setToastNotifications((prev) => [
+                ...prev,
+                { ...notification, id },
+              ]);
+
+              // Auto-remove after 7 seconds
+              setTimeout(() => {
+                setToastNotifications((prev) =>
+                  prev.filter((n) => n.id !== id)
+                );
+              }, 7000);
+            });
+          }
+        }
       } catch (error) {
         console.error("Failed to persist feature state", error);
       }
@@ -1344,6 +1387,51 @@ export default function GraphPage() {
           </div>
         </div>
       </ReactFlow>
+
+      {/* JIRA Toast Notifications */}
+      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-md">
+        {toastNotifications.map((notification) => (
+          <div
+            key={notification.id}
+            className={`p-4 rounded-lg shadow-lg border animate-in slide-in-from-right duration-300 ${
+              notification.success
+                ? "bg-green-900/90 border-green-700 text-green-100"
+                : "bg-red-900/90 border-red-700 text-red-100"
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex-1">
+                <p className="font-semibold mb-1">
+                  {notification.success
+                    ? "✓ JIRA Ticket Created"
+                    : "⚠ JIRA Error"}
+                </p>
+                <p className="text-sm opacity-90">{notification.message}</p>
+                {notification.jira_url && (
+                  <a
+                    href={notification.jira_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm underline mt-2 inline-block hover:opacity-80"
+                  >
+                    View {notification.jira_key} →
+                  </a>
+                )}
+              </div>
+              <button
+                onClick={() =>
+                  setToastNotifications((prev) =>
+                    prev.filter((n) => n.id !== notification.id)
+                  )
+                }
+                className="text-white/70 hover:text-white transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
