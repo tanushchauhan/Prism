@@ -25,6 +25,10 @@ FEATURE_STORE_PATH = os.getenv(
     os.path.join(os.path.dirname(__file__), "data", "features.json"),
 )
 
+# Global offset for all node positions - adjust this to shift entire graph
+GRAPH_OFFSET_X = -200.0
+GRAPH_OFFSET_Y = 0
+
 
 class AgentQueryRequest(BaseModel):
     agent_id: str
@@ -141,6 +145,18 @@ class FeatureUpdateRequest(BaseModel):
     active_feature: Optional[str] = None
 
 
+class PipelineSelectionRequest(BaseModel):
+    feature: str
+    pipeline_id: str
+
+
+class PipelineInfo(BaseModel):
+    id: str
+    name: str
+    description: str
+    agent_ids: List[str]
+
+
 AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
     "brainstorm": {
         "node": {
@@ -150,7 +166,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Project & Ideation",
             "node_type": "start",
             "focus": "Transform a short brief into several product ideas with risks and value props.",
-            "position": {"x": -620.0, "y": -160.0},
+            "position": {"x": -570.0 + GRAPH_OFFSET_X, "y": -110.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Describe the brief or adjustments you want in plain language. Mention constraints or how many ideas to explore if relevant.",
             "input_example": {
                 "brief": "Students struggle to track assignments across many tools.",
@@ -189,7 +205,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Project & Ideation",
             "node_type": "undiscovered",
             "focus": "Quantify opportunity using explicit assumptions and dollar estimates.",
-            "position": {"x": -620.0, "y": 40.0},
+            "position": {"x": -570.0 + GRAPH_OFFSET_X, "y": 90.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Share the product context and any new assumptions you want considered in plain language.",
             "input_example": {
                 "context": "Product: AI-powered student planner app for US college students. Revenue model: $5/month subscription.",
@@ -225,7 +241,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Project & Ideation",
             "node_type": "undiscovered",
             "focus": "Surface drivers and implications for wildly different future states.",
-            "position": {"x": -620.0, "y": 240.0},
+            "position": {"x": -570.0 + GRAPH_OFFSET_X, "y": 290.0 + GRAPH_OFFSET_Y},
             "input_instructions": "List uncertainties or shifts you want stress-tested. Plain language is welcome.",
             "input_example": {
                 "product_desc": "AI copilot for student productivity that helps track tasks and study plans.",
@@ -285,7 +301,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Project & Ideation",
             "node_type": "undiscovered",
             "focus": "Reveal which ideas best serve customer pains and company objectives.",
-            "position": {"x": -620.0, "y": 440.0},
+            "position": {"x": -570.0 + GRAPH_OFFSET_X, "y": 490.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Share any new needs or goals. The agent will map how candidate ideas line up.",
             "input_example": {
                 "customer_needs": [
@@ -321,7 +337,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Requirements & Development",
             "node_type": "undiscovered",
             "focus": "Produce refined user stories with acceptance criteria and clarifications.",
-            "position": {"x": -140.0, "y": -80.0},
+            "position": {"x": -90.0 + GRAPH_OFFSET_X, "y": -30.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Paste a rough user story or describe the capability. Mention any edge cases to explore.",
             "input_example": {
                 "user_story": "As a student, I want a daily priority list so I can focus on what matters today.",
@@ -356,7 +372,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Requirements & Development",
             "node_type": "undiscovered",
             "focus": "Recommend implementation order using stored feature backlog context.",
-            "position": {"x": -140.0, "y": 200.0},
+            "position": {"x": -90.0 + GRAPH_OFFSET_X, "y": 250.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Describe what kind of prioritization lens you want (e.g., focus on retention).",
             "input_example": {
                 "guidance": "Highlight features that reduce churn for first 30 days.",
@@ -383,7 +399,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Customer & Market Research",
             "node_type": "undiscovered",
             "focus": "Clarify differentiation opportunities from messy research notes.",
-            "position": {"x": 340.0, "y": -80.0},
+            "position": {"x": 390.0 + GRAPH_OFFSET_X, "y": -30.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Drop in competitor notes or observations. Bullet lists are fine.",
             "input_example": {
                 "notes": "Notion has collaborative docs but weak nudges. Google Tasks is lightweight but siloed.",
@@ -411,7 +427,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Customer & Market Research",
             "node_type": "undiscovered",
             "focus": "Turn scattered trend notes into actionable outlooks.",
-            "position": {"x": 340.0, "y": 200.0},
+            "position": {"x": 390.0 + GRAPH_OFFSET_X, "y": 250.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Share trend snippets, articles, or quotes. The agent will cluster them.",
             "input_example": {
                 "signals": [
@@ -441,7 +457,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Prototyping & Testing",
             "node_type": "undiscovered",
             "focus": "Expand acceptance criteria into actionable test coverage.",
-            "position": {"x": 820.0, "y": -80.0},
+            "position": {"x": 870.0 + GRAPH_OFFSET_X, "y": -30.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Provide the user story or acceptance criteria to cover. Mention target platforms if relevant.",
             "input_example": {
                 "user_story": "As a student I want a daily priority list so I can plan my day.",
@@ -476,7 +492,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Prototyping & Testing",
             "node_type": "undiscovered",
             "focus": "Digest user feedback and outline the next design revision.",
-            "position": {"x": 820.0, "y": 200.0},
+            "position": {"x": 870.0 + GRAPH_OFFSET_X, "y": 250.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Paste feedback highlights or usability notes. Mention desired design goals.",
             "input_example": {
                 "feedback": [
@@ -511,7 +527,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Go-to-Market Execution",
             "node_type": "undiscovered",
             "focus": "Shape the go-to-market approach tailored to each audience.",
-            "position": {"x": 1300.0, "y": -120.0},
+            "position": {"x": 1350.0 + GRAPH_OFFSET_X, "y": -70.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Share the product direction and launch goals. Mention target audiences if known.",
             "input_example": {
                 "feature_summary": "AI planner for campus students that unifies deadlines and schedules.",
@@ -544,7 +560,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Go-to-Market Execution",
             "node_type": "undiscovered",
             "focus": "Summarize feature updates for users, support, and technical teams.",
-            "position": {"x": 1300.0, "y": 80.0},
+            "position": {"x": 1350.0 + GRAPH_OFFSET_X, "y": 130.0 + GRAPH_OFFSET_Y},
             "input_instructions": "List shipped features or fixes. Include context if a certain audience needs details.",
             "input_example": {
                 "updates": [
@@ -571,7 +587,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Go-to-Market Execution",
             "node_type": "undiscovered",
             "focus": "Translate progress into clear updates with audience-specific tone.",
-            "position": {"x": 1300.0, "y": 280.0},
+            "position": {"x": 1350.0 + GRAPH_OFFSET_X, "y": 330.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Share the latest milestones, risks, and the audience (e.g., execs).",
             "input_example": {
                 "audience": "executive",
@@ -597,7 +613,7 @@ AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "workflow": "Project & Ideation",
             "node_type": "end",
             "focus": "Summarize the journey and highlight prioritized next moves.",
-            "position": {"x": -140.0, "y": 440.0},
+            "position": {"x": 1450.0 + GRAPH_OFFSET_X, "y": 630.0 + GRAPH_OFFSET_Y},
             "input_instructions": "Provide collected agent outputs when you're ready to synthesize.",
             "input_example": {
                 "feature": "Unified student planner",
@@ -660,16 +676,63 @@ AGENT_EDGES: List[AgentEdgeResponse] = [
     AgentEdgeResponse(id="edge-3", source="scenario-planning", target="alignment-mapper", label="align"),
     AgentEdgeResponse(id="edge-4", source="alignment-mapper", target="story-refinement", label="refine"),
     AgentEdgeResponse(id="edge-5", source="story-refinement", target="backlog-prioritization", label="prioritize"),
-    AgentEdgeResponse(id="edge-6", source="alignment-mapper", target="competitor-analysis", label="analyze market"),
+    AgentEdgeResponse(id="edge-6", source="backlog-prioritization", target="competitor-analysis", label="analyze market"),
     AgentEdgeResponse(id="edge-7", source="competitor-analysis", target="industry-trends", label="synthesize"),
-    AgentEdgeResponse(id="edge-8", source="story-refinement", target="test-case-generator", label="test it"),
+    AgentEdgeResponse(id="edge-8", source="industry-trends", target="test-case-generator", label="test it"),
     AgentEdgeResponse(id="edge-9", source="test-case-generator", target="design-iteration", label="iterate"),
     AgentEdgeResponse(id="edge-10", source="design-iteration", target="gtm-strategy", label="prepare launch"),
     AgentEdgeResponse(id="edge-11", source="gtm-strategy", target="release-notes", label="announce"),
-    AgentEdgeResponse(id="edge-12", source="gtm-strategy", target="stakeholder-communication", label="brief stakeholders"),
+    # AgentEdgeResponse(id="edge-12", source="gtm-strategy", target="stakeholder-communication", label="brief stakeholders"),
     AgentEdgeResponse(id="edge-13", source="release-notes", target="stakeholder-communication", label="share status"),
     AgentEdgeResponse(id="edge-14", source="stakeholder-communication", target="convergence-hub", label="synthesize"),
 ]
+
+
+# Pipeline definitions based on workflow categories
+PIPELINE_DEFINITIONS: Dict[str, Dict[str, Any]] = {
+    "project-ideation": {
+        "id": "project-ideation",
+        "name": "Project & Ideation",
+        "description": "Generate and validate product ideas from concept to alignment",
+        "agent_ids": ["brainstorm", "market-sizing", "scenario-planning", "alignment-mapper"],
+        "color": "rgba(34, 197, 164, 0.36)",
+    },
+    "requirements-development": {
+        "id": "requirements-development",
+        "name": "Requirements & Development",
+        "description": "Refine stories and prioritize development backlog",
+        "agent_ids": ["story-refinement", "backlog-prioritization"],
+        "color": "rgba(125, 211, 252, 0.28)",
+    },
+    "customer-market-research": {
+        "id": "customer-market-research",
+        "name": "Customer & Market Research",
+        "description": "Analyze competition and synthesize market trends",
+        "agent_ids": ["competitor-analysis", "industry-trends"],
+        "color": "rgba(250, 204, 21, 0.28)",
+    },
+    "prototyping-testing": {
+        "id": "prototyping-testing",
+        "name": "Prototyping & Testing",
+        "description": "Generate tests and iterate on design feedback",
+        "agent_ids": ["test-case-generator", "design-iteration"],
+        "color": "rgba(196, 181, 253, 0.3)",
+    },
+    "go-to-market": {
+        "id": "go-to-market",
+        "name": "Go-to-Market Execution",
+        "description": "Plan launch strategy and communicate with stakeholders",
+        "agent_ids": ["gtm-strategy", "release-notes", "stakeholder-communication"],
+        "color": "rgba(253, 164, 175, 0.28)",
+    },
+    "full-pipeline": {
+        "id": "full-pipeline",
+        "name": "Full Strategy Pipeline",
+        "description": "Run all agents from ideation to convergence",
+        "agent_ids": ["brainstorm", "market-sizing", "scenario-planning", "alignment-mapper"],
+        "color": "rgba(168, 162, 158, 0.36)",
+    },
+}
 
 
 
@@ -1411,10 +1474,12 @@ def _brainstorm_prompt(data: Dict[str, Any]) -> str:
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Field 'n_ideas' must be an integer.")
 
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
+
     return textwrap.dedent(
         f"""
-        You are a product strategist.
-
+        You are a product strategist.{context_section}
         Given the brief:
         {brief}
 
@@ -1439,10 +1504,12 @@ def _market_prompt(data: Dict[str, Any]) -> str:
     if not context:
         raise HTTPException(status_code=400, detail="Field 'context' cannot be empty.")
 
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
+
     return textwrap.dedent(
         f"""
-        You are a product strategist doing rough market sizing.
-
+        You are a product strategist doing rough market sizing.{context_section}
         Context:
         {context}
 
@@ -1482,11 +1549,13 @@ def _scenario_prompt(data: Dict[str, Any]) -> str:
         raise HTTPException(status_code=400, detail="Field 'uncertainties' must contain descriptive strings.")
 
     joined_uncertainties = "\n".join(lines)
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are helping a product team with scenario planning.
-
+        You are helping a product team with scenario planning.{context_section}
         Product:
         {product_desc}
 
@@ -1530,11 +1599,13 @@ def _alignment_prompt(data: Dict[str, Any]) -> str:
 
     needs_block = "\n        - ".join(customer_needs)
     goals_block = "\n        - ".join(business_goals)
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are a product strategist.
-
+        You are a product strategist.{context_section}
         Customer needs:
         - {needs_block}
 
@@ -1736,11 +1807,13 @@ def _test_case_prompt(data: Dict[str, Any]) -> str:
         else "(none)"
     )
     acceptance_block = "\n        - " + "\n        - ".join(acceptance)
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are a QA lead creating comprehensive coverage.
-
+        You are a QA lead creating comprehensive coverage.{context_section}
         User story:
         {user_story}
 
@@ -1784,11 +1857,13 @@ def _design_iteration_prompt(data: Dict[str, Any]) -> str:
         else "No explicit goals provided."
     )
     current_state_block = current_state or "No description of the current design provided."
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are a product designer turning research feedback into the next wireframe iteration.
-
+        You are a product designer turning research feedback into the next wireframe iteration.{context_section}
         Current experience summary:
         {current_state_block}
 
@@ -1824,11 +1899,13 @@ def _gtm_strategy_prompt(data: Dict[str, Any]) -> str:
     if isinstance(guidance, list):
         guidance = "\n".join(str(item) for item in guidance)
     guidance_text = str(guidance or "Craft a phased launch plan grounded in personas and channels.").strip()
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are a go-to-market strategist preparing a launch plan.
-
+        You are a go-to-market strategist preparing a launch plan.{context_section}
         Product summary:
         {feature_summary}
 
@@ -1870,11 +1947,13 @@ def _release_notes_prompt(data: Dict[str, Any]) -> str:
         )
     else:
         upcoming_block = str(upcoming or "None").strip()
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are drafting multi-audience release notes.
-
+        You are drafting multi-audience release notes.{context_section}
         Completed updates:
         {updates_block}
 
@@ -1916,11 +1995,13 @@ def _stakeholder_prompt(data: Dict[str, Any]) -> str:
     asks_block = "\n        - " + "\n        - ".join(ask_lines) if ask_lines else "None"
 
     tone = str(data.get("tone") or "Concise and confident.").strip()
+    
+    feature_context = data.get("feature_context", "")
+    context_section = f"\nFEATURE CONTEXT: {feature_context}\n" if feature_context else ""
 
     return textwrap.dedent(
         f"""
-        You are preparing a stakeholder communication for {audience}.
-
+        You are preparing a stakeholder communication for {audience}.{context_section}
         Highlights:
         {highlights_block}
 
@@ -2317,6 +2398,151 @@ def converge_agents(payload: ConvergeRequest) -> ConvergeResponse:
 @app.post("/v1/agents/branch-converge", response_model=AgentQueryResponse)
 def converge_agent_branches(payload: BranchConvergeRequest) -> AgentQueryResponse:
     return _execute_branch_convergence(payload)
+
+
+@app.get("/v1/pipelines", response_model=List[PipelineInfo])
+def list_pipelines() -> List[PipelineInfo]:
+    """Get all available pipelines"""
+    pipelines = []
+    for pipeline_id, pipeline_def in PIPELINE_DEFINITIONS.items():
+        pipelines.append(PipelineInfo(
+            id=pipeline_def["id"],
+            name=pipeline_def["name"],
+            description=pipeline_def["description"],
+            agent_ids=pipeline_def["agent_ids"],
+        ))
+    return pipelines
+
+
+@app.post("/v1/pipelines/run", response_model=StrategyPipelineResponse)
+def run_pipeline(payload: PipelineSelectionRequest) -> StrategyPipelineResponse:
+    """Run a specific pipeline with selected agents"""
+    feature = payload.feature.strip()
+    if not feature:
+        raise HTTPException(status_code=400, detail="Field 'feature' cannot be empty.")
+    
+    pipeline_id = payload.pipeline_id
+    if pipeline_id not in PIPELINE_DEFINITIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid pipeline_id '{pipeline_id}'. Available: {', '.join(PIPELINE_DEFINITIONS.keys())}",
+        )
+    
+    pipeline_def = PIPELINE_DEFINITIONS[pipeline_id]
+    agent_ids = pipeline_def["agent_ids"]
+    
+    # Run pipeline with selected agents
+    results: List[AgentQueryResponse] = []
+    parent_output: Any = None
+    
+    for agent_id in agent_ids:
+        if agent_id not in AGENT_DEFINITIONS:
+            continue
+            
+        agent_def = AGENT_DEFINITIONS[agent_id]
+        
+        # Build a simple payload for each agent, always including feature context
+        if agent_id == "brainstorm":
+            payload_data = {"brief": feature, "n_ideas": 6, "feature_context": feature}
+        elif agent_id == "market-sizing":
+            if parent_output and isinstance(parent_output, list) and parent_output:
+                idea = parent_output[0]
+                payload_data = {"context": f"Product: {idea.get('name', 'Product')} - {idea.get('one_liner', feature)}", "feature_context": feature}
+            else:
+                payload_data = {"context": f"Product: {feature}. Revenue model: subscription.", "feature_context": feature}
+        elif agent_id == "scenario-planning":
+            payload_data = {
+                "product_desc": feature,
+                "uncertainties": ["User adoption rate", "Integration complexity", "Market competition"],
+                "feature_context": feature
+            }
+        elif agent_id == "alignment-mapper":
+            ideas = []
+            if parent_output and isinstance(parent_output, list):
+                ideas = [{"id": f"F{i+1}", "title": item.get("name", f"Idea {i+1}")} for i, item in enumerate(parent_output[:3])]
+            else:
+                ideas = [{"id": "F1", "title": feature}]
+            
+            payload_data = {
+                "customer_needs": ["I need this to work smoothly", "I want quick results"],
+                "business_goals": ["Increase user engagement", "Reduce churn"],
+                "ideas": ideas,
+                "feature_context": feature
+            }
+        elif agent_id == "story-refinement":
+            payload_data = {
+                "user_story": f"As a user, I want {feature} so I can achieve my goals.",
+                "notes": "Consider edge cases and performance.",
+                "feature_context": feature
+            }
+        elif agent_id == "backlog-prioritization":
+            payload_data = {
+                "backlog_items": [{"id": "1", "title": feature}],
+                "guidance": "Focus on high-impact, low-effort items",
+                "feature_context": feature
+            }
+        elif agent_id == "competitor-analysis":
+            payload_data = {
+                "notes": ["Competitor A has good UX", "Competitor B has pricing advantage"],
+                "feature_context": feature
+            }
+        elif agent_id == "industry-trends":
+            payload_data = {
+                "signals": ["AI adoption increasing", "Mobile-first expectations"],
+                "feature_context": feature
+            }
+        elif agent_id == "test-case-generator":
+            payload_data = {
+                "user_story": f"As a user, I want {feature}",
+                "acceptance_criteria": ["Should work correctly", "Should be fast"],
+                "feature_context": feature
+            }
+        elif agent_id == "design-iteration":
+            payload_data = {
+                "feedback": ["Users want better colors", "Navigation is confusing"],
+                "design_goals": ["Improve usability"],
+                "feature_context": feature
+            }
+        elif agent_id == "gtm-strategy":
+            payload_data = {
+                "feature_summary": feature,
+                "audiences": ["End users", "Business stakeholders"],
+                "feature_context": feature
+            }
+        elif agent_id == "release-notes":
+            payload_data = {
+                "updates": [f"Launched {feature}", "Bug fixes and improvements"],
+                "feature_context": feature
+            }
+        elif agent_id == "stakeholder-communication":
+            payload_data = {
+                "audience": "executive",
+                "highlights": [f"{feature} is live", "Positive early feedback"],
+                "feature_context": feature
+            }
+        else:
+            payload_data = {"context": feature, "feature_context": feature}
+        
+        try:
+            result = _execute_agent(agent_id, payload_data)
+            results.append(result)
+            parent_output = result.output
+        except Exception as e:
+            print(f"Error executing agent {agent_id}: {e}")
+            continue
+    
+    # Derive context (simplified for pipeline mode)
+    uncertainties = _default_uncertainties(feature, {}) if results else []
+    customer_needs = _derive_customer_needs(feature)
+    business_goals = _derive_business_goals(feature)
+    
+    return StrategyPipelineResponse(
+        feature=feature,
+        agent_results=results,
+        derived_uncertainties=uncertainties[:5],
+        derived_customer_needs=customer_needs,
+        derived_business_goals=business_goals,
+    )
 
 
 @app.get("/v1/features", response_model=List[FeatureResponse])
