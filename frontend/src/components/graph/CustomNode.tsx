@@ -316,6 +316,9 @@ export default function CustomNode({ data }: CustomNodeProps) {
                                 <div>
                                     Merge these explorations to refresh the core {label.toLowerCase()} output.
                                 </div>
+                                <div className="text-[11px] font-medium text-rose-200/80">
+                                    Converging will fold insights into the parent node and delete the child branches.
+                                </div>
                                 <Button
                                     variant="secondary"
                                     size="sm"

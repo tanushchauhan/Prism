@@ -95,10 +95,20 @@ class ConvergeResponse(BaseModel):
     summary: AgentQueryResponse
 
 
+class BranchConvergeBranch(BaseModel):
+    output: Any
+    status: Optional[str] = None
+    title: Optional[str] = None
+    node_id: Optional[str] = None
+    raw: Optional[str] = None
+    agent_label: Optional[str] = None
+    workflow: Optional[str] = None
+
+
 class BranchConvergeRequest(BaseModel):
     agent_id: str
     feature: str
-    branch_outputs: List[Any]
+    branch_outputs: List[BranchConvergeBranch]
     parent_output: Optional[Any] = None
 
 
@@ -115,6 +125,20 @@ class FeatureResponse(BaseModel):
     title: str
     description: str
     created_at: str
+    updated_at: Optional[str] = None
+    agent_results: Optional[Dict[str, Any]] = None
+    branch_runs: Optional[Dict[str, Any]] = None
+    status_overrides: Optional[Dict[str, Any]] = None
+    active_feature: Optional[str] = None
+
+
+class FeatureUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    agent_results: Optional[Dict[str, Any]] = None
+    branch_runs: Optional[Dict[str, Any]] = None
+    status_overrides: Optional[Dict[str, Any]] = None
+    active_feature: Optional[str] = None
 
 
 AGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
@@ -472,6 +496,50 @@ def _dump_feature_records(records: List[Dict[str, Any]]) -> None:
         json.dump({"features": records}, handle, indent=2)
 
 
+def _safe_branch_runs(payload: Any) -> Dict[str, List[Dict[str, Any]]]:
+    if not isinstance(payload, dict):
+        return {}
+    cleaned: Dict[str, List[Dict[str, Any]]] = {}
+    for key, value in payload.items():
+        if not isinstance(value, list):
+            continue
+        branch_entries: List[Dict[str, Any]] = []
+        for entry in value:
+            if isinstance(entry, dict):
+                normalized = {
+                    "node_id": entry.get("node_id"),
+                    "status": entry.get("status"),
+                    "node_type": entry.get("node_type"),
+                    "title": entry.get("title"),
+                    "response": entry.get("response"),
+                }
+                branch_entries.append(normalized)
+        if branch_entries:
+            cleaned[str(key)] = branch_entries
+    return cleaned
+
+
+def _safe_status_overrides(payload: Any) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(payload, dict):
+        return {}
+    cleaned: Dict[str, Dict[str, Any]] = {}
+    for key, value in payload.items():
+        if isinstance(value, dict):
+            status = value.get("status")
+            node_type = value.get("nodeType") or value.get("node_type")
+            cleaned[str(key)] = {
+                "status": status,
+                "nodeType": node_type,
+            }
+    return cleaned
+
+
+def _safe_agent_results(payload: Any) -> Dict[str, Any]:
+    if isinstance(payload, dict):
+        return payload
+    return {}
+
+
 def _coerce_feature(record: Dict[str, Any]) -> FeatureResponse:
     title = str(record.get("title") or "Unnamed feature").strip()
     description = str(record.get("description") or "").strip()
@@ -479,7 +547,61 @@ def _coerce_feature(record: Dict[str, Any]) -> FeatureResponse:
         description = title
     created_at = str(record.get("created_at") or datetime.utcnow().isoformat() + "Z")
     identifier = str(record.get("id") or uuid.uuid4().hex)
-    return FeatureResponse(id=identifier, title=title, description=description, created_at=created_at)
+    updated_at = record.get("updated_at")
+    if updated_at:
+        updated_at = str(updated_at)
+    agent_results = _safe_agent_results(record.get("agent_results"))
+    branch_runs = _safe_branch_runs(record.get("branch_runs"))
+    status_overrides = _safe_status_overrides(record.get("status_overrides"))
+    active_feature = record.get("active_feature")
+    if active_feature is not None:
+        active_feature = str(active_feature)
+
+    return FeatureResponse(
+        id=identifier,
+        title=title,
+        description=description,
+        created_at=created_at,
+        updated_at=updated_at,
+        agent_results=agent_results or None,
+        branch_runs=branch_runs or None,
+        status_overrides=status_overrides or None,
+        active_feature=active_feature or None,
+    )
+
+
+def _merge_feature_record(record: Dict[str, Any], payload: FeatureUpdateRequest) -> Dict[str, Any]:
+    next_record = dict(record)
+
+    if payload.title is not None:
+        title = payload.title.strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Field 'title' cannot be empty.")
+        next_record["title"] = title
+
+    if payload.description is not None:
+        description = payload.description.strip()
+        if not description:
+            raise HTTPException(status_code=400, detail="Field 'description' cannot be empty.")
+        next_record["description"] = description
+
+    if payload.agent_results is not None:
+        agent_results = _safe_agent_results(payload.agent_results)
+        next_record["agent_results"] = agent_results
+
+    if payload.branch_runs is not None:
+        branch_runs = _safe_branch_runs(payload.branch_runs)
+        next_record["branch_runs"] = branch_runs
+
+    if payload.status_overrides is not None:
+        status_overrides = _safe_status_overrides(payload.status_overrides)
+        next_record["status_overrides"] = status_overrides
+
+    if payload.active_feature is not None:
+        next_record["active_feature"] = payload.active_feature.strip()
+
+    next_record["updated_at"] = datetime.utcnow().isoformat() + "Z"
+    return next_record
 
 
 def _choose_ideas_from_support(support: Any) -> List[Dict[str, Any]]:
@@ -584,7 +706,7 @@ def _parse_request_payload(agent_id: str, request: AgentQueryRequest) -> Dict[st
     return _build_freeform_payload(agent_id, request, freeform)
 
 
-def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
+def _fallback_branch_summary(branch_outputs: List[BranchConvergeBranch]) -> Dict[str, Any]:
     def _snippet(value: Any, limit: int = 160) -> str:
         text: str
         if isinstance(value, str):
@@ -602,8 +724,10 @@ def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
     recommendations: List[str] = []
     cautions: List[str] = []
 
+    status_counts: Dict[str, int] = {}
+
     for item in branch_outputs:
-        snippet = _snippet(item)
+        snippet = _snippet(item.output)
         if not snippet:
             continue
         if len(highlights) < 4:
@@ -613,6 +737,9 @@ def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
         else:
             cautions.append(snippet)
 
+        status = (item.status or "unspecified").strip().lower() or "unspecified"
+        status_counts[status] = status_counts.get(status, 0) + 1
+
     if not highlights:
         highlights.append("Capture concrete takeaways from future branch explorations.")
     if not recommendations:
@@ -620,11 +747,15 @@ def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
     if not cautions:
         cautions.append("Gather more evidence to de-risk the remaining unknowns.")
 
-    summary = (
-        f"Synthesized {len(branch_outputs)} branch exploration{'s' if len(branch_outputs) != 1 else ''}."
-        if branch_outputs
-        else "No branch outputs were available to summarize."
-    )
+    if branch_outputs:
+        summary = (
+            f"Synthesized {len(branch_outputs)} branch exploration{'s' if len(branch_outputs) != 1 else ''}."
+        )
+        if status_counts:
+            rollup = ", ".join(f"{count} {label}" for label, count in sorted(status_counts.items()))
+            summary += f" Status rollup: {rollup}."
+    else:
+        summary = "No branch outputs were available to summarize."
 
     return {
         "summary": summary,
@@ -635,13 +766,44 @@ def _fallback_branch_summary(branch_outputs: List[Any]) -> Dict[str, Any]:
 
 
 def _branch_convergence_prompt(
-    agent_id: str, feature: str, branch_outputs: List[Any], parent_output: Optional[Any]
+    agent_id: str,
+    feature: str,
+    branch_outputs: List[BranchConvergeBranch],
+    parent_output: Optional[Any],
 ) -> str:
     node_meta = AGENT_DEFINITIONS[agent_id]["node"]
-    serialized_children = json.dumps(branch_outputs, indent=2, ensure_ascii=False)
+    serialized_children_payload: List[Dict[str, Any]] = []
+    status_counts: Dict[str, int] = {}
+    for entry in branch_outputs:
+        serialized_entry: Dict[str, Any] = {
+            "output": entry.output,
+        }
+        if entry.title:
+            serialized_entry["title"] = entry.title
+        if entry.status:
+            serialized_entry["status"] = entry.status
+            status_key = entry.status.strip().lower()
+            if status_key:
+                status_counts[status_key] = status_counts.get(status_key, 0) + 1
+        if entry.raw:
+            serialized_entry["raw"] = entry.raw
+        if entry.agent_label:
+            serialized_entry["agent_label"] = entry.agent_label
+        if entry.workflow:
+            serialized_entry["workflow"] = entry.workflow
+        serialized_children_payload.append(serialized_entry)
+
+    serialized_children = json.dumps(serialized_children_payload, indent=2, ensure_ascii=False)
     parent_context = (
         json.dumps(parent_output, indent=2, ensure_ascii=False) if parent_output is not None else "null"
     )
+
+    status_overview = "\n".join(
+        f"- {label}: {count} branch{'es' if count != 1 else ''}"
+        for label, count in sorted(status_counts.items())
+    )
+    if not status_overview:
+        status_overview = "- Status updates were not provided for these branches."
 
     return textwrap.dedent(
         f"""
@@ -652,6 +814,9 @@ def _branch_convergence_prompt(
 
         Baseline output from the primary agent:
         {parent_context}
+
+        Branch status rollup:
+        {status_overview}
 
         Branch explorations generated with product manager guidance:
         {serialized_children}
@@ -1186,10 +1351,28 @@ def create_feature(payload: FeatureCreateRequest) -> FeatureResponse:
         "title": title,
         "description": description,
         "created_at": created_at,
+        "updated_at": created_at,
+        "agent_results": {},
+        "branch_runs": {},
+        "status_overrides": {},
+        "active_feature": description,
     }
     records.append(record)
     _dump_feature_records(records)
     return _coerce_feature(record)
+
+
+@app.patch("/v1/features/{feature_id}", response_model=FeatureResponse)
+def update_feature(feature_id: str, payload: FeatureUpdateRequest) -> FeatureResponse:
+    records = _load_feature_records()
+    for index, record in enumerate(records):
+        if str(record.get("id")) == feature_id:
+            next_record = _merge_feature_record(record, payload)
+            records[index] = next_record
+            _dump_feature_records(records)
+            return _coerce_feature(next_record)
+
+    raise HTTPException(status_code=404, detail="Feature not found")
 
 
 @app.get("/v1/features/{feature_id}", response_model=FeatureResponse)

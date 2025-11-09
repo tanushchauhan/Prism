@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
     ReactFlow,
@@ -64,7 +64,17 @@ type AgentResultMap = Record<string, AgentQueryResponse>;
 
 type AgentLoadingMap = Record<string, boolean>;
 
-type AgentBranchMap = Record<string, AgentQueryResponse[]>;
+type NodeStatusRecord = { status: NodeStatus; nodeType: AgentNodeResponse["node_type"] };
+
+type AgentBranchSnapshot = {
+    nodeId: string;
+    response: AgentQueryResponse;
+    status: NodeStatus;
+    nodeType: AgentNodeResponse["node_type"];
+    title?: string;
+};
+
+type AgentBranchMap = Record<string, AgentBranchSnapshot[]>;
 
 type BranchLoadingMap = Record<string, boolean>;
 
@@ -86,6 +96,19 @@ type FeatureRecord = {
     title: string;
     description: string;
     created_at: string;
+    updated_at?: string;
+    agent_results?: AgentResultMap;
+    branch_runs?: Record<string, PersistedBranchRun[]>;
+    status_overrides?: Record<string, NodeStatusRecord>;
+    active_feature?: string;
+};
+
+type PersistedBranchRun = {
+    node_id: string;
+    status: NodeStatus;
+    node_type: AgentNodeResponse["node_type"];
+    title?: string;
+    response: AgentQueryResponse;
 };
 
 type PipelineContext = {
@@ -138,16 +161,19 @@ export default function GraphPage() {
         customerNeeds: [],
         businessGoals: [],
     });
-    const [, setResultCounts] = useState<Record<string, number>>({});
-    const [statusOverrides, setStatusOverrides] = useState<
-        Record<string, { status: NodeStatus; nodeType: AgentNodeResponse["node_type"] }>
-    >({});
+    const [resultCounts, setResultCounts] = useState<Record<string, number>>({});
+    const [statusOverrides, setStatusOverrides] = useState<Record<string, NodeStatusRecord>>({});
+    const [pendingBranchRestores, setPendingBranchRestores] = useState<
+        Record<string, PersistedBranchRun[]> | null
+    >(null);
+    const persistTimeoutRef = useRef<number | null>(null);
 
     useEffect(() => {
         if (!featureId) {
             setSelectedFeature(null);
             setFeatureError(null);
             setIsFeatureLoading(false);
+            setPendingBranchRestores(null);
             return;
         }
 
@@ -181,6 +207,9 @@ export default function GraphPage() {
 
         return () => {
             cancelled = true;
+            if (persistTimeoutRef.current !== null) {
+                window.clearTimeout(persistTimeoutRef.current);
+            }
         };
     }, [featureId]);
 
@@ -189,17 +218,19 @@ export default function GraphPage() {
             return;
         }
 
-        setFeaturePrompt(selectedFeature.description);
-        setActiveFeature(selectedFeature.description);
+        const initialPrompt = selectedFeature.active_feature?.trim() || selectedFeature.description;
+        setFeaturePrompt(initialPrompt);
+        setActiveFeature(initialPrompt);
         setPipelineContext({ uncertainties: [], customerNeeds: [], businessGoals: [] });
         setPipelineLoading(false);
         setConvergeLoading(false);
-        setAgentResults({});
+        setAgentResults(selectedFeature.agent_results ?? {});
         setAgentLoading({});
         setAgentBranches({});
         setBranchLoading({});
         setResultCounts({});
-        setStatusOverrides({});
+        setStatusOverrides(selectedFeature.status_overrides ?? {});
+        setPendingBranchRestores(selectedFeature.branch_runs ?? {});
         setNodes((current) =>
             current.filter((node) => {
                 const data = node.data as { isDynamic?: boolean } | undefined;
@@ -268,6 +299,7 @@ export default function GraphPage() {
         (nodeId: string, status: NodeStatus) => {
             const nextNodeType = STATUS_TO_NODE_TYPE_MAP[status];
             let resolvedNodeTypeForOverride = nextNodeType;
+            let wasDynamicNode = false;
             setNodes((current) =>
                 current.map((node) => {
                     if (node.id !== nodeId) {
@@ -275,6 +307,7 @@ export default function GraphPage() {
                     }
                     const currentData = node.data as Record<string, unknown> | undefined;
                     const isDynamic = Boolean((currentData as { isDynamic?: boolean } | undefined)?.isDynamic);
+                    wasDynamicNode = isDynamic;
                     const resolvedNodeType = status === "needs work" && isDynamic ? "island" : nextNodeType;
                     resolvedNodeTypeForOverride = resolvedNodeType;
                     return {
@@ -291,6 +324,29 @@ export default function GraphPage() {
                 })
             );
 
+            if (wasDynamicNode) {
+                setAgentBranches((prev) => {
+                    let updated = false;
+                    const next: AgentBranchMap = Object.fromEntries(
+                        Object.entries(prev).map(([agentKey, runs]) => {
+                            const mapped = runs.map((run) => {
+                                if (run.nodeId !== nodeId) {
+                                    return run;
+                                }
+                                updated = true;
+                                return {
+                                    ...run,
+                                    status,
+                                    nodeType: resolvedNodeTypeForOverride,
+                                };
+                            });
+                            return [agentKey, mapped];
+                        })
+                    );
+                    return updated ? next : prev;
+                });
+            }
+
             if (catalogNodes.some((node) => node.id === nodeId)) {
                 setStatusOverrides((prev) => ({
                     ...prev,
@@ -302,48 +358,71 @@ export default function GraphPage() {
     );
 
     const addResultToGraph = useCallback(
-        (response: AgentQueryResponse, options?: { title?: string; trackBranch?: boolean }) => {
+        (
+            response: AgentQueryResponse,
+            options?: {
+                title?: string;
+                trackBranch?: boolean;
+                nodeId?: string;
+                status?: NodeStatus;
+                nodeType?: AgentNodeResponse["node_type"];
+                skipIncrement?: boolean;
+            }
+        ) => {
             const base = catalogNodes.find((node) => node.id === response.agent_id);
             if (!base) {
                 return;
             }
 
-            let computedCount = 0;
-            setResultCounts((prev) => {
-                const next = (prev[response.agent_id] ?? 0) + 1;
-                computedCount = next;
-                return { ...prev, [response.agent_id]: next };
-            });
+            let computedCount = resultCounts[response.agent_id] ?? 0;
+            if (!options?.skipIncrement) {
+                setResultCounts((prev) => {
+                    const next = (prev[response.agent_id] ?? 0) + 1;
+                    computedCount = next;
+                    return { ...prev, [response.agent_id]: next };
+                });
+            }
 
-            const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-            const nodeId = `result-${response.agent_id}-${stamp}`;
+            const resolvedNodeId =
+                options?.nodeId ||
+                `result-${response.agent_id}-${Date.now().toString(36)}-${Math.random()
+                    .toString(36)
+                    .slice(2, 6)}`;
             const preview = summarizeOutput(response.output);
+            const status = options?.status ?? ("needs work" as NodeStatus);
+            const nodeType = options?.nodeType ?? ("island" as AgentNodeResponse["node_type"]);
+            const branchTitle = options?.title
+                ?? (!options?.skipIncrement && computedCount > 0
+                    ? `${base.label} • Run ${computedCount}`
+                    : `${base.label}`);
+            const isBranchResult = options?.trackBranch !== false;
 
             setNodes((current) => {
                 const template = current.find((item) => item.id === response.agent_id);
                 const basePosition = template?.position ?? base.position;
 
                 const newNode = {
-                    id: nodeId,
+                    id: resolvedNodeId,
                     position: {
                         x: basePosition.x + 220,
-                        y: basePosition.y + (computedCount - 1) * 160,
+                        y: basePosition.y + Math.max(computedCount - 1, 0) * 160,
                     },
                     type: "custom",
                     data: {
                         label: base.label,
-                        titleOverride: options?.title ?? `${base.label} • Run ${computedCount}`,
+                        titleOverride: branchTitle,
                         description: preview || base.description,
                         workflow: response.workflow,
                         focus: base.focus,
-                        nodeType: "island" as AgentNodeResponse["node_type"],
-                        status: "needs work" as NodeStatus,
+                        nodeType,
+                        status,
                         agentId: response.agent_id,
                         result: response,
                         readOnly: true,
                         isDynamic: true,
+                        isBranchResult,
                         availableStatuses: STATUS_OPTIONS,
-                        onStatusChange: (nextStatus: NodeStatus) => handleStatusChange(nodeId, nextStatus),
+                        onStatusChange: (nextStatus: NodeStatus) => handleStatusChange(resolvedNodeId, nextStatus),
                     },
                 } satisfies Node;
 
@@ -352,26 +431,34 @@ export default function GraphPage() {
 
             setEdges((current) => {
                 const newEdge = {
-                    id: `edge-${nodeId}`,
+                    id: `edge-${resolvedNodeId}`,
                     source: response.agent_id,
-                    target: nodeId,
+                    target: resolvedNodeId,
                     type: "dirt",
                     data: {
-                        label: options?.title ?? `Result ${computedCount}`,
+                        label: branchTitle,
                         isDynamic: true,
                     },
                 } satisfies Edge;
 
                 return [...current, newEdge];
             });
-            if (options?.trackBranch !== false) {
+            if (isBranchResult) {
                 setAgentBranches((prev) => {
-                    const next = [...(prev[response.agent_id] ?? []), response];
+                    const nextEntry: AgentBranchSnapshot = {
+                        nodeId: resolvedNodeId,
+                        response,
+                        status,
+                        nodeType,
+                        title: branchTitle,
+                    };
+                    const next = [...(prev[response.agent_id] ?? []), nextEntry];
                     return { ...prev, [response.agent_id]: next };
                 });
             }
+            return resolvedNodeId;
         },
-        [catalogNodes, handleStatusChange, summarizeOutput]
+        [catalogNodes, handleStatusChange, summarizeOutput, resultCounts]
     );
 
     const handleAgentQuery = useCallback(
@@ -431,8 +518,24 @@ export default function GraphPage() {
                 return;
             }
 
+            const confirmed = window.confirm(
+                "Converging will merge insights into the parent agent and delete its child branch nodes. Continue?"
+            );
+            if (!confirmed) {
+                return;
+            }
+
             setBranchLoading((prev) => ({ ...prev, [agentId]: true }));
             try {
+                const branchPayload = branches.map((item) => ({
+                    output: item.response.output,
+                    raw: item.response.raw,
+                    agent_label: item.response.agent_label,
+                    workflow: item.response.workflow,
+                    status: item.status,
+                    title: item.title,
+                    node_id: item.nodeId,
+                }));
                 const response = await fetch(`${API_BASE_URL}/v1/agents/branch-converge`, {
                     method: "POST",
                     headers: {
@@ -442,7 +545,7 @@ export default function GraphPage() {
                         agent_id: agentId,
                         feature,
                         parent_output: agentResults[agentId]?.output ?? null,
-                        branch_outputs: branches.map((item) => item.output),
+                        branch_outputs: branchPayload,
                     }),
                 });
 
@@ -453,6 +556,15 @@ export default function GraphPage() {
                 const data: AgentQueryResponse = await response.json();
                 setAgentResults((prev) => ({ ...prev, [agentId]: data }));
                 addResultToGraph(data, { title: data.agent_label ?? "Branch Convergence", trackBranch: false });
+                const branchNodeIds = branches.map((branch) => branch.nodeId);
+                if (branchNodeIds.length) {
+                    setNodes((current) => current.filter((node) => !branchNodeIds.includes(node.id)));
+                    setEdges((current) =>
+                        current.filter(
+                            (edge) => !branchNodeIds.includes(edge.source) && !branchNodeIds.includes(edge.target)
+                        )
+                    );
+                }
                 setAgentBranches((prev) => ({ ...prev, [agentId]: [] }));
             } catch (error) {
                 console.error("Failed to converge branches", error);
@@ -551,6 +663,48 @@ export default function GraphPage() {
     ]);
 
     useEffect(() => {
+        if (!pendingBranchRestores) {
+            return;
+        }
+        if (!catalogNodes.length) {
+            return;
+        }
+
+        const entries = Object.entries(pendingBranchRestores);
+        if (!entries.length) {
+            setPendingBranchRestores(null);
+            return;
+        }
+
+        entries.forEach(([agentId, runs]) => {
+            if (!Array.isArray(runs) || !runs.length) {
+                return;
+            }
+            runs.forEach((run) => {
+                const restoredSuffix =
+                    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                        ? crypto.randomUUID()
+                        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+                const restoredNodeId = run.node_id || `restored-${agentId}-${restoredSuffix}`;
+                addResultToGraph(run.response, {
+                    title: run.title,
+                    trackBranch: true,
+                    nodeId: restoredNodeId,
+                    status: run.status,
+                    nodeType: run.node_type,
+                    skipIncrement: true,
+                });
+            });
+            setResultCounts((prev) => ({
+                ...prev,
+                [agentId]: Math.max(runs.length, prev[agentId] ?? 0),
+            }));
+        });
+
+        setPendingBranchRestores(null);
+    }, [pendingBranchRestores, catalogNodes, addResultToGraph]);
+
+    useEffect(() => {
         setEdges((current) => {
             const dynamicEdges = current.filter((edge) => {
                 const data = edge.data as { isDynamic?: boolean } | undefined;
@@ -632,7 +786,7 @@ export default function GraphPage() {
                 return next;
             });
         }
-    }, [featurePrompt, addResultToGraph]);
+    }, [featurePrompt]);
 
     const handleConverge = useCallback(async () => {
         const feature = (activeFeature || featurePrompt).trim();
@@ -689,6 +843,69 @@ export default function GraphPage() {
         () => CORE_AGENT_IDS.every((id) => Boolean(agentResults[id])),
         [agentResults]
     );
+
+    useEffect(() => {
+        if (!selectedFeature?.id) {
+            return;
+        }
+
+        if (persistTimeoutRef.current !== null) {
+            window.clearTimeout(persistTimeoutRef.current);
+        }
+
+        const timeout = window.setTimeout(async () => {
+            const branchRunsPayload = Object.fromEntries(
+                Object.entries(agentBranches).map(([agentId, runs]) => [
+                    agentId,
+                    runs.map((run) => ({
+                        node_id: run.nodeId,
+                        status: run.status,
+                        node_type: run.nodeType,
+                        title: run.title,
+                        response: run.response,
+                    })),
+                ])
+            );
+
+            const payload: Record<string, unknown> = {
+                agent_results: agentResults,
+                branch_runs: branchRunsPayload,
+                status_overrides: statusOverrides,
+            };
+
+            const activeSnapshot = (activeFeature || featurePrompt).trim();
+            if (activeSnapshot) {
+                payload.active_feature = activeSnapshot;
+            }
+
+            try {
+                await fetch(`${API_BASE_URL}/v1/features/${selectedFeature.id}`, {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(payload),
+                });
+            } catch (error) {
+                console.error("Failed to persist feature state", error);
+            }
+        }, 600);
+
+        persistTimeoutRef.current = timeout;
+
+        return () => {
+            if (persistTimeoutRef.current !== null) {
+                window.clearTimeout(persistTimeoutRef.current);
+            }
+        };
+    }, [
+        selectedFeature?.id,
+        agentResults,
+        agentBranches,
+        statusOverrides,
+        activeFeature,
+        featurePrompt,
+    ]);
 
     return (
         <div
