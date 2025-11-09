@@ -1,5 +1,4 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
 
@@ -13,7 +12,7 @@ const Prism = () => {
     });
 
     return (
-        <mesh ref={meshRef}>
+        <mesh ref={meshRef} scale={[0.5, 0.5, 0.5]} position={[0, -2, 0]}>
             <cylinderGeometry args={[1, 1, 2, 3]} />
             <meshPhysicalMaterial
                 roughness={0}
@@ -27,11 +26,14 @@ const Prism = () => {
 
 export const PrismAnimation = () => {
     return (
-        <Canvas style={{ position: "absolute", top: 0, left: 0, zIndex: -1 }}>
+        <Canvas
+            className="bg-transparent "
+            camera={{ position: [0, 0.8, 6], fov: 50 }}
+            style={{ position: "absolute", top: 0, left: 0, zIndex: 5 }}
+        >
             <ambientLight intensity={0.5} />
             <directionalLight position={[5, 5, 5]} />
             <Prism />
-            <OrbitControls />
         </Canvas>
     );
 };
