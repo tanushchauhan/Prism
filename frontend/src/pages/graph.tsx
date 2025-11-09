@@ -1,13 +1,15 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ReactFlow,
-    useNodesState,
-    useEdgesState,
     addEdge,
+    applyEdgeChanges,
+    applyNodeChanges,
     Controls,
-    MarkerType,
-    type Node,
+    type Connection,
     type Edge,
+    type EdgeChange,
+    type Node,
+    type NodeChange,
 } from "@xyflow/react";
 import DirtEdge from "@/components/graph/DirtEdge";
 import XYCavernBackground from "@/components/graph/XYCavernBackground";
@@ -15,119 +17,149 @@ import CustomNode from "@/components/graph/CustomNode";
 
 import "@xyflow/react/dist/style.css";
 import { Button } from "@/components/ui/button";
-import { ArrowUpIcon, Icon } from "lucide-react";
+import { ArrowUpIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
-const initialNodes: Node[] = [
-    {
-        id: "1",
-        position: { x: 450, y: 50 },
-        data: {
-            label: "Increase supply chain visibility",
-            nodeType: "start",
-        },
-        type: "custom",
-    },
-    {
-        id: "2",
-        position: { x: 450, y: 150 },
-        data: { label: "Problem Validation Orchestrator", nodeType: "island" },
-        type: "custom",
-    },
-    {
-        id: "3",
-        position: { x: 150, y: 275 },
-        data: { label: "Customer Insight Node", nodeType: "undiscovered" },
-        type: "custom",
-    },
-    {
-        id: "4",
-        position: { x: 350, y: 275 },
-        data: {
-            label: "Market & Competitor Insight Node",
-            nodeType: "undiscovered",
-        },
-        type: "custom",
-    },
-    {
-        id: "5",
-        position: { x: 550, y: 275 },
-        data: { label: "Business Impact Node", nodeType: "conquered" },
-        type: "custom",
-    },
-    {
-        id: "6",
-        position: { x: 750, y: 275 },
-        data: { label: "Internal Alignment Node", nodeType: "conquered" },
-        type: "custom",
-    },
-    {
-        id: "7",
-        position: { x: 450, y: 450 },
-        data: {
-            label: "Consolidation Node - Final Problem Definition",
-            nodeType: "end",
-        },
-        type: "custom",
-    },
-];
+type AgentNodeResponse = {
+    id: string;
+    label: string;
+    description: string;
+    workflow: string;
+    node_type: "start" | "end" | "conquered" | "undiscovered" | "island";
+    focus: string;
+    position: { x: number; y: number };
+};
 
-const initialEdges: Edge[] = [
-    {
-        id: "e1-2",
-        source: "1",
-        target: "2",
-        type: "dirt",
-    },
-    {
-        id: "e2-3",
-        source: "2",
-        target: "3",
-        type: "dirt",
-    },
-    { id: "e2-4", source: "2", target: "4", type: "dirt" },
-    { id: "e2-5", source: "2", target: "5", type: "dirt" },
-    { id: "e2-6", source: "2", target: "6", type: "dirt" },
-    {
-        id: "e3-7",
-        source: "3",
-        target: "7",
-        type: "dirt",
-    },
-    {
-        id: "e4-7",
-        source: "4",
-        target: "7",
-        type: "dirt",
-    },
-    {
-        id: "e5-7",
-        source: "5",
-        target: "7",
-        type: "dirt",
-    },
-    {
-        id: "e6-7",
-        source: "6",
-        target: "7",
-        type: "dirt",
-    },
-    {
-        id: "e7-1",
-        source: "7",
-        target: "1",
-        type: "dirt",
-        label: "Refine",
-    },
-];
+type AgentEdgeResponse = {
+    id: string;
+    source: string;
+    target: string;
+    label?: string | null;
+};
+
+type AgentQueryResponse = {
+    agent_id: string;
+    agent_label: string;
+    workflow: string;
+    summary: string;
+    insights: string[];
+    recommended_actions: string[];
+};
+
+type AgentResultMap = Record<string, AgentQueryResponse>;
+
+type AgentLoadingMap = Record<string, boolean>;
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 export default function GraphPage() {
-    const [nodes, , onNodesChange] = useNodesState(initialNodes);
-    const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+    const [catalogNodes, setCatalogNodes] = useState<AgentNodeResponse[]>([]);
+    const [catalogEdges, setCatalogEdges] = useState<AgentEdgeResponse[]>([]);
+    const [nodes, setNodes] = useState<Node[]>([]);
+    const [edges, setEdges] = useState<Edge[]>([]);
+    const [agentResults, setAgentResults] = useState<AgentResultMap>({});
+    const [agentLoading, setAgentLoading] = useState<AgentLoadingMap>({});
+
+    const onNodesChange = useCallback(
+        (changes: NodeChange[]) =>
+            setNodes((current) => applyNodeChanges(changes, current)),
+        []
+    );
+
+    const onEdgesChange = useCallback(
+        (changes: EdgeChange[]) =>
+            setEdges((current) => applyEdgeChanges(changes, current)),
+        []
+    );
 
     const onConnect = useCallback(
-        (params: any) => setEdges((eds) => addEdge(params, eds)),
-        [setEdges]
+        (params: Connection) => setEdges((eds) => addEdge(params, eds)),
+        []
+    );
+
+    const handleAgentQuery = useCallback(async (agentId: string, prompt: string) => {
+        setAgentLoading((prev) => ({ ...prev, [agentId]: true }));
+        try {
+            const response = await fetch(`${API_BASE_URL}/v1/agents/query`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ agent_id: agentId, prompt }),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Agent query failed: ${response.status}`);
+            }
+
+            const data: AgentQueryResponse = await response.json();
+            setAgentResults((prev) => ({ ...prev, [agentId]: data }));
+        } catch (error) {
+            console.error("Failed to query agent", error);
+        } finally {
+            setAgentLoading((prev) => ({ ...prev, [agentId]: false }));
+        }
+    }, []);
+
+    useEffect(() => {
+        const fetchGraph = async () => {
+            try {
+                const response = await fetch(`${API_BASE_URL}/v1/agents/graph`);
+                if (!response.ok) {
+                    throw new Error(`Failed to load agent graph: ${response.status}`);
+                }
+                const data: { nodes: AgentNodeResponse[]; edges: AgentEdgeResponse[] } =
+                    await response.json();
+                setCatalogNodes(data.nodes);
+                setCatalogEdges(data.edges);
+            } catch (error) {
+                console.error("Unable to fetch agent graph", error);
+            }
+        };
+
+        fetchGraph();
+    }, []);
+
+    useEffect(() => {
+        setNodes((current) =>
+            catalogNodes.map((node) => {
+                const existing = current.find((item) => item.id === node.id);
+
+                return {
+                    id: node.id,
+                    position: existing?.position ?? node.position,
+                    type: "custom",
+                    data: {
+                        label: node.label,
+                        description: node.description,
+                        workflow: node.workflow,
+                        focus: node.focus,
+                        nodeType: node.node_type,
+                        agentId: node.id,
+                        onSend: handleAgentQuery,
+                        result: agentResults[node.id],
+                        isLoading: agentLoading[node.id] ?? false,
+                    },
+                } satisfies Node;
+            })
+        );
+    }, [catalogNodes, handleAgentQuery, agentResults, agentLoading]);
+
+    useEffect(() => {
+        setEdges(
+            catalogEdges.map((edge) => ({
+                id: edge.id,
+                source: edge.source,
+                target: edge.target,
+                type: "dirt",
+                data: edge.label ? { label: edge.label } : undefined,
+            }))
+        );
+    }, [catalogEdges]);
+
+    const discoveredCount = useMemo(
+        () => Object.keys(agentResults).length,
+        [agentResults]
     );
 
     return (
@@ -151,11 +183,18 @@ export default function GraphPage() {
             >
                 <XYCavernBackground seed="graph-cavern" />
                 <Controls />
-                <div className="absolute flex flex-row items-end bottom-7 right-4 min-w-1/4 justify-end bg-card border-border border-4 bg-opacity-50 text-foreground px-4 py-2 rounded-md z-10 pointer-events-none select-none text-sm">
-                    <Input className="w-3/4" />
-                    <Button variant="outline">
-                        <ArrowUpIcon className="font-bold" />
-                    </Button>
+                <div className="absolute flex flex-row items-end bottom-7 right-4 min-w-1/4 justify-end bg-card border-border border-4 bg-opacity-60 text-foreground px-4 py-3 rounded-md z-10 pointer-events-none select-none text-sm">
+                    <div className="flex flex-col w-full gap-1">
+                        <div className="flex flex-row items-center gap-2">
+                            <Input className="w-full" placeholder="Global agent search (coming soon)" />
+                            <Button variant="outline" className="pointer-events-auto" disabled>
+                                <ArrowUpIcon className="font-bold" />
+                            </Button>
+                        </div>
+                        <div className="flex justify-end text-xs text-muted-foreground">
+                            {discoveredCount} agent response{discoveredCount === 1 ? "" : "s"} captured
+                        </div>
+                    </div>
                 </div>
             </ReactFlow>
         </div>

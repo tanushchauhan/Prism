@@ -23,9 +23,13 @@ from app.schemas import (
     WorkflowStatusResponse,
     AvailableWorkflowsResponse,
     WorkflowInfo,
+    AgentGraphResponse,
+    AgentQueryRequest,
+    AgentQueryResponse,
 )
 from app.workflows import get_workflow, WORKFLOWS
 from app.state import GraphState
+from app.utils.agent_catalog import get_agent_graph, run_agent_query
 
 
 # ============================================================================
@@ -326,8 +330,25 @@ async def list_available_workflows():
             required_inputs=["metrics_data", "time_period"],
         ),
     ]
-    
+
     return AvailableWorkflowsResponse(workflows=workflow_infos)
+
+
+@app.get("/v1/agents/graph", response_model=AgentGraphResponse)
+async def list_agent_graph():
+    """Return the agent graph definition for frontend visualisation."""
+
+    return get_agent_graph()
+
+
+@app.post("/v1/agents/query", response_model=AgentQueryResponse)
+async def query_agent_endpoint(request: AgentQueryRequest):
+    """Execute (or simulate) a single agent with the supplied prompt."""
+
+    try:
+        return run_agent_query(request.agent_id, request.prompt, request.context)
+    except KeyError as exc:  # pragma: no cover - defensive path
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # ============================================================================

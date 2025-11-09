@@ -42,6 +42,60 @@ class AvailableWorkflowsResponse(BaseModel):
     workflows: List[WorkflowInfo]
 
 
+class AgentPosition(BaseModel):
+    """2D position for a node on the frontend canvas."""
+
+    x: float
+    y: float
+
+
+class AgentNode(BaseModel):
+    """Metadata describing a single agent node in the frontend graph."""
+
+    id: str
+    label: str
+    description: str
+    workflow: str
+    node_type: Literal["start", "end", "conquered", "undiscovered", "island"]
+    focus: str
+    position: AgentPosition
+
+
+class AgentEdge(BaseModel):
+    """Directed edge between two agent nodes."""
+
+    id: str
+    source: str
+    target: str
+    label: Optional[str] = None
+
+
+class AgentGraphResponse(BaseModel):
+    """Complete agent graph definition (nodes + edges)."""
+
+    nodes: List[AgentNode]
+    edges: List[AgentEdge]
+
+
+class AgentQueryRequest(BaseModel):
+    """Request payload for querying a specific agent from the UI."""
+
+    agent_id: str
+    prompt: str
+    context: Optional[Dict[str, str]] = None
+
+
+class AgentQueryResponse(BaseModel):
+    """Structured response returned by an agent simulation."""
+
+    agent_id: str
+    agent_label: str
+    workflow: str
+    summary: str
+    insights: List[str]
+    recommended_actions: List[str]
+
+
 # ============================================================================
 # Strategy & Ideation Agent Output Schemas
 # ============================================================================
