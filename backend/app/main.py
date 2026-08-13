@@ -31,7 +31,14 @@ except ImportError:  # pragma: no cover - optional dependency for local dev
     OpenAI = None  # type: ignore
 
 API_BASE_URL = os.getenv("NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1")
-API_KEY = os.getenv("NVIDIA_API_KEY", "***REMOVED_ROTATED_KEY***")
+API_KEY = os.getenv("NVIDIA_API_KEY")
+
+if not API_KEY:
+    print(
+        "WARNING: NVIDIA_API_KEY is not set. The server will start and the graph "
+        "will render, but any agent run will fail with HTTP 503. "
+        "Set it in .env at the project root - see README 'Environment Setup'."
+    )
 
 # JIRA Configuration
 JIRA_BASE_URL = os.getenv("JIRA_BASE_URL", "")
@@ -806,7 +813,15 @@ def _extract_json(raw_text: str) -> Any | None:
 
 
 def _invoke_model(prompt_text: str) -> Tuple[str, Any | None]:
-    if API_KEY and OpenAI is not None:
+    if not API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "NVIDIA_API_KEY is not set. Add it to .env at the project root "
+                "and restart the backend. See README 'Environment Setup'."
+            ),
+        )
+    if OpenAI is not None:
         client = OpenAI(api_key=API_KEY, base_url=API_BASE_URL)
         response = client.chat.completions.create(
             model="nvidia/llama-3.1-nemotron-ultra-253b-v1",
@@ -2260,7 +2275,7 @@ def _format_market_context(feature: str, idea: Dict[str, Any]) -> str:
     name = idea.get("name") or "Concept"
 
     lines = [
-        f"Product: {name} — {one_liner}",
+        f"Product: {name} - {one_liner}",
         f"Value proposition: {key_value}",
     ]
     if target_str:
@@ -2347,7 +2362,7 @@ def _run_strategy_pipeline(payload: StrategyPipelineRequest) -> Tuple[
     market_response = _execute_agent("market-sizing", {"context": market_context})
 
     scenario_payload = {
-        "product_desc": f"{primary_idea.get('name', 'Concept')} — {primary_idea.get('one_liner', '')}",
+        "product_desc": f"{primary_idea.get('name', 'Concept')} - {primary_idea.get('one_liner', '')}",
         "uncertainties": derived_uncertainties,
     }
     scenario_response = _execute_agent("scenario-planning", scenario_payload)

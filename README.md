@@ -1,6 +1,28 @@
 # PrisM - AI-Powered Product Strategy Platform
 
-PrisM is an intelligent product management platform that uses a multi-agent AI system to help teams explore, validate, and execute product ideas from concept to launch.
+PrisM turns a one-line product idea into a validated strategy: 14 specialized AI agents run across an interactive graph, branch into parallel variations, converge into recommendations, and push approved work straight into JIRA as real tickets.
+
+`FastAPI` · `React 19` · `TypeScript` · `ReactFlow` · `NVIDIA NIM (Llama 3.1 Nemotron 253B)` · `Auth0` · `JIRA REST v3`
+
+## 🎬 Demo
+
+[![PrisM demo video](https://img.youtube.com/vi/sJFKguN4hSM/maxresdefault.jpg)](https://www.youtube.com/watch?v=sJFKguN4hSM)
+
+> ▶️ **[Watch the demo](https://www.youtube.com/watch?v=sJFKguN4hSM)** - building a feature, running agents across the strategy graph, and auto-creating JIRA tickets on approval.
+
+## ⚡ Quickstart
+
+Requires an **NVIDIA API key** and an **Auth0 SPA app** - see [Environment Setup](#environment-setup) for exactly which keys and where they go.
+
+```bash
+# backend
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m uvicorn app.main:app --reload   # http://localhost:8000
+
+# frontend (new terminal)
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
 
 ## 🌟 Features
 
@@ -21,6 +43,7 @@ PrisM is an intelligent product management platform that uses a multi-agent AI s
    - Market Sizing Estimator
    - Scenario Planner
    - Needs & Goals Mapper
+   - Convergence Synthesizer
 
 2. **Requirements & Development**
 
@@ -54,7 +77,7 @@ PrisM is an intelligent product management platform that uses a multi-agent AI s
 
 ### Frontend
 
-- **React 18**: UI framework
+- **React 19**: UI framework
 - **TypeScript**: Type-safe JavaScript
 - **Vite**: Fast build tool and dev server
 - **ReactFlow**: Interactive node-based graph visualization
@@ -73,43 +96,63 @@ PrisM is an intelligent product management platform that uses a multi-agent AI s
 
 - Python 3.8+
 - Node.js 18+
-- pnpm (or npm)
-- NVIDIA API key
-- JIRA account (optional, for integration features)
+- npm (or pnpm)
+- **NVIDIA API key** - required, agents will not run without it
+- **Auth0 tenant** - required, the dashboard and graph pages are auth-gated
+- JIRA account (optional, for ticket automation)
 
 ### Environment Setup
 
-Create a `.env` file in the project root:
+PrisM needs **two** `.env` files in different directories - the backend reads the project root, and Vite only reads `frontend/`. Copy the templates:
 
-```env
-NVIDIA_API_KEY=your_nvidia_api_key_here
-JIRA_BASE_URL=https://your-instance.atlassian.net
-JIRA_EMAIL=your-email@example.com
-JIRA_API_TOKEN=your_jira_api_token
+```bash
+cp .env.example .env
+cp frontend/.env.example frontend/.env
 ```
 
-To generate a JIRA API token:
+**You need to bring your own keys.** Nothing here ships with credentials.
 
-1. Visit https://id.atlassian.com/manage-profile/security/api-tokens
-2. Click "Create API token"
-3. Copy and paste into `.env`
+#### `/.env` - backend
+
+| Variable | Required | What it's for |
+| --- | --- | --- |
+| `NVIDIA_API_KEY` | **Yes** | All LLM calls. Agent runs return **HTTP 503** without it. Get one at [build.nvidia.com](https://build.nvidia.com/) → pick any model → *Get API Key* |
+| `NVIDIA_API_BASE_URL` | No | Defaults to `https://integrate.api.nvidia.com/v1` |
+| `JIRA_BASE_URL` | No | e.g. `https://your-instance.atlassian.net` |
+| `JIRA_EMAIL` | No | Atlassian account email |
+| `JIRA_API_TOKEN` | No | [Create a token](https://id.atlassian.com/manage-profile/security/api-tokens) |
+
+Without the JIRA trio, features and agents work normally - only automatic project/ticket creation is skipped.
+
+#### `/frontend/.env` - frontend
+
+| Variable | Required | What it's for |
+| --- | --- | --- |
+| `VITE_AUTH0_DOMAIN` | **Yes** | Auth0 tenant, e.g. `your-tenant.us.auth0.com` |
+| `VITE_AUTH0_CLIENT_ID` | **Yes** | Auth0 SPA client ID |
+| `VITE_API_BASE_URL` | No | Defaults to `http://localhost:8000` |
+
+> ⚠️ **`/feature-dashboard` and `/graph` are behind `<ProtectedRoute>`.** If the two Auth0 variables are missing, Auth0 never initializes and **both pages render blank with no visible error** (check the browser console for the warning). The landing page still loads.
+
+To set up Auth0: create a free **Single Page Application** at [manage.auth0.com](https://manage.auth0.com/), then set both *Allowed Callback URLs* and *Allowed Web Origins* to `http://localhost:5173`.
 
 ### Backend Setup
 
 ```bash
 cd backend
-pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+python3 -m venv .venv && source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m uvicorn app.main:app --reload
 ```
 
-The API will be available at `http://localhost:8000`
+The API will be available at `http://localhost:8000` - check `GET /health`.
 
 ### Frontend Setup
 
 ```bash
 cd frontend
-pnpm install
-pnpm run dev
+npm install      # or: pnpm install
+npm run dev      # or: pnpm run dev
 ```
 
 The frontend will be available at `http://localhost:5173`
@@ -195,11 +238,14 @@ Prism/
 │   ├── src/
 │   │   ├── components/          # Reusable UI components
 │   │   ├── pages/               # Page components
-│   │   ├── lib/                 # Utilities & API client
+│   │   ├── lib/                 # Utility helpers
 │   │   └── types/               # TypeScript type definitions
+│   ├── .env                     # Auth0 + API base URL (gitignored)
+│   ├── .env.example
 │   ├── package.json
 │   └── vite.config.ts
-├── .env                         # Environment variables
+├── .env                         # NVIDIA + JIRA credentials (gitignored)
+├── .env.example
 └── README.md
 ```
 
