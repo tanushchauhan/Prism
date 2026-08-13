@@ -4,7 +4,7 @@ PrisM turns a one-line product idea into a validated strategy: 14 specialized AI
 
 `FastAPI` · `React 19` · `TypeScript` · `ReactFlow` · `NVIDIA NIM (Llama 3.1 Nemotron 253B)` · `Auth0` · `JIRA REST v3`
 
-## 🎬 Demo
+## Demo
 
 Building a feature, running agents across the strategy graph, and auto-creating JIRA tickets on approval.
 
@@ -12,7 +12,7 @@ Building a feature, running agents across the strategy graph, and auto-creating 
 
 > ▶️ Video not playing? Watch it on [YouTube](https://www.youtube.com/watch?v=sJFKguN4hSM) instead.
 
-## ⚡ Quickstart
+## Quickstart
 
 Requires an **NVIDIA API key** and an **Auth0 SPA app** - see [Environment Setup](#environment-setup) for exactly which keys and where they go.
 
@@ -26,7 +26,7 @@ python3 -m uvicorn app.main:app --reload   # http://localhost:8000
 cd frontend && npm install && npm run dev   # http://localhost:5173
 ```
 
-## 🌟 Features
+## Features
 
 - **Multi-Agent Workflow System**: 14 specialized AI agents across 5 workflow categories
 - **Interactive Strategy Graph**: Visual workflow representation with real-time agent execution
@@ -35,7 +35,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 - **Branch Exploration**: Run parallel variations of agent outputs for deeper insights
 - **Convergence Analysis**: Synthesize multiple perspectives into actionable recommendations
 
-## 🏗️ Architecture
+## Architecture
 
 ### Agent Workflows
 
@@ -67,7 +67,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
    - Release Notes Agent
    - Stakeholder Communication Agent
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 ### Backend
 
@@ -92,7 +92,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 - **File-based Storage**: JSON-based feature persistence
 - **Environment Variables**: Secure credential management
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -159,7 +159,7 @@ npm run dev      # or: pnpm run dev
 
 The frontend will be available at `http://localhost:5173`
 
-## 📖 Usage
+## Usage
 
 ### Creating a Feature
 
@@ -197,7 +197,7 @@ Run complete workflows end-to-end:
 - **Go-to-Market Execution**: Plan launch and communicate
 - **Full Strategy Pipeline**: Run all agents sequentially
 
-## 🔌 API Endpoints
+## API Endpoints
 
 ### Features
 
@@ -218,7 +218,7 @@ Run complete workflows end-to-end:
 - `GET /v1/pipelines` - List available pipelines
 - `POST /v1/pipelines/run` - Execute a pipeline workflow
 
-## 🎯 Key Innovations
+## Key Innovations
 
 1. **On-Demand JIRA Projects**: Automatically creates JIRA projects per feature for organized tracking
 2. **Intelligent Context Propagation**: Each agent receives feature context for better responses
@@ -226,7 +226,7 @@ Run complete workflows end-to-end:
 4. **Real-Time Notifications**: Toast notifications for JIRA project/ticket creation
 5. **Visual Workflow Editor**: Interactive graph showing agent relationships and execution flow
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 Prism/
@@ -251,15 +251,15 @@ Prism/
 └── README.md
 ```
 
-## 🤝 Contributing
+## Contributing
 
 This project was built for HackUTD 2025. Contributions, issues, and feature requests are welcome!
 
-## 📝 License
+## License
 
 MIT License - see LICENSE file for details
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - Built with NVIDIA AI APIs
 - Powered by OpenAI's language models
