@@ -6,9 +6,11 @@ PrisM turns a one-line product idea into a validated strategy: 14 specialized AI
 
 ## 🎬 Demo
 
-[![PrisM demo video](https://img.youtube.com/vi/sJFKguN4hSM/maxresdefault.jpg)](https://www.youtube.com/watch?v=sJFKguN4hSM)
+Building a feature, running agents across the strategy graph, and auto-creating JIRA tickets on approval.
 
-> ▶️ **[Watch the demo](https://www.youtube.com/watch?v=sJFKguN4hSM)** - building a feature, running agents across the strategy graph, and auto-creating JIRA tickets on approval.
+<video src="https://github.com/user-attachments/assets/ebf90dc3-2992-45c4-ab4d-49bea8277362" controls muted playsinline width="900"></video>
+
+> ▶️ Video not playing? Watch it on [YouTube](https://www.youtube.com/watch?v=sJFKguN4hSM) instead.
 
 ## ⚡ Quickstart
 
